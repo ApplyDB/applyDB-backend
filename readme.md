@@ -1,105 +1,742 @@
 # ApplyDB
 
-**Every Application. One Journey.**
+**ApplyDB** is a customizable job application management system that helps users organize, track, and manage their job applications in one place.
 
-ApplyDB is a job application tracking system designed to help developers and job seekers organize, manage, and track their job search journey from a single platform.
+Users can create reusable templates with custom fields, use those templates to create job application records, and independently customize each record without affecting the original template or other records.
 
-Instead of maintaining scattered spreadsheets or notes, ApplyDB provides a centralized place to record job applications, monitor application progress, manage interviews, and keep track of career opportunities.
+ApplyDB aims to provide a flexible alternative to spreadsheets and traditional job application trackers.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [Technology Stack](#technology-stack)
+- [Architecture](#architecture)
+- [Database Design](#database-design)
+- [Core Concepts](#core-concepts)
+- [Application Workflow](#application-workflow)
+- [Supported Field Types](#supported-field-types)
+- [Authentication and Token Management](#authentication-and-token-management)
+- [File and Image Storage](#file-and-image-storage)
+- [Data Management Rules](#data-management-rules)
+- [Development Setup](#development-setup)
+- [Database Migration](#database-migration)
+- [Project Status](#project-status)
+- [Future Improvements](#future-improvements)
 
 ---
 
 ## Features
 
-### Planned Features
+### 1. User Management
 
-- **Job Application Management** — Create, update, view, and delete job applications.
-- **Application Status Tracking** — Track applications through different stages, such as Applied, Reviewing, Interview, Offered, Rejected, and Withdrawn.
-- **Company Management** — Maintain information about companies and their job opportunities.
-- **Interview Management** — Record interview schedules, rounds, feedback, and notes.
-- **Follow-up Management** — Keep track of follow-up dates and application deadlines.
-- **Dashboard & Analytics** — Get an overview of applications, interview progress, success rates, and other statistics.
-- **Authentication & Authorization** — Secure user accounts and protect personal application data.
+- User registration and login.
+- Secure password hashing.
+- User profile management.
+- Profile picture upload and management.
+- User-specific data management.
+- Authentication and authorization using Spring Security.
+- JWT-based authentication.
+- Refresh token rotation and revocation.
+
+### 2. Template Management
+
+Users can create reusable templates for different types of job applications.
+
+Features include:
+
+- Create multiple templates.
+- Give each template a custom name and description.
+- Add custom fields.
+- Rename and delete fields.
+- Reorder fields.
+- Hide and restore fields.
+- Configure required and optional fields.
+- Define field types and additional configurations.
+- Reuse templates for multiple job applications.
+
+### 3. Job Application Management
+
+- Create job applications using a selected template.
+- Store application information dynamically.
+- View and manage individual application records.
+- Edit application details.
+- Customize fields within individual application records.
+- Add or remove fields from individual records.
+- Rename individual application fields.
+- Maintain independent data for every application.
+
+### 4. Independent Application Structure
+
+Application records are independent of their original templates.
+
+When a user creates an application using a template, ApplyDB saves a copy of the template's field definitions.
+
+After creation:
+
+- Changes to the original template do not affect existing applications.
+- Adding a field to a template does not add it to existing applications.
+- Removing a field from a template does not remove it from existing applications.
+- Renaming a template field does not rename fields in existing applications.
+- Users can independently customize the fields of each application.
+
+### 5. Dynamic Form Generation
+
+- Generate forms dynamically based on template definitions.
+- Generate forms using an individual application's saved field definitions when editing an existing record.
+- Validate submitted values against the relevant field definitions.
+- Support required and optional fields.
+- Support different field types and configurations.
+
+### 6. Flexible Data Storage
+
+- Store template definitions using PostgreSQL JSONB.
+- Store individual application field definitions using JSONB.
+- Store submitted application values using JSONB.
+- Support optional file fields such as resumes.
+- Avoid database schema changes when users add or remove custom fields.
 
 ---
 
 ## Technology Stack
 
-### Backend
-
 | Technology | Purpose |
 |---|---|
-| Java 25 | Primary programming language |
-| Spring Boot 4.2.x | Backend application framework |
+| Java 25 | Programming language |
+| Spring Boot 4.2.0 | Backend framework |
+| Spring Data JPA | Database access |
 | Spring Security | Authentication and authorization |
-| Spring Data JPA | Database access and ORM |
-| Hibernate | Object-relational mapping |
-| MapStruct | DTO and entity mapping |
-| Lombok | Boilerplate code reduction |
-| Jakarta Validation | Request validation |
-| Springdoc OpenAPI | API documentation |
-
-### Database & Migration
-
-| Technology | Purpose |
-|---|---|
-| PostgreSQL | Relational database |
-| Flyway | Database schema versioning and migration |
-
-### Development & Testing
-
-| Technology | Purpose |
-|---|---|
-| Maven | Dependency and build management |
-| Spring Boot DevTools | Development productivity |
+| PostgreSQL 18 | Primary database |
+| JSONB | Dynamic data storage |
+| Flyway | Database migration |
+| Lombok | Reduce boilerplate code |
+| MapStruct | Object mapping |
+| JJWT | JWT-based authentication |
+| SpringDoc OpenAPI | API documentation |
 | Spring Boot Actuator | Application monitoring |
-| JUnit 5 | Unit testing |
-| Mockito | Mocking and isolated testing |
+| Cloudinary | Profile pictures and file storage |
 
 ---
 
-## Project Architecture
+## Architecture
 
-ApplyDB follows a layered architecture to maintain separation of concerns and make the application easier to maintain and extend.
+ApplyDB follows a **Modular Monolith Architecture** with feature-based package organization.
+
+Each business module owns its related business logic and persistence operations.
+
+### Proposed Package Structure
 
 ```text
-applydb-backend/
+com.applydb
 │
-├── src/
-│   ├── main/
-│   │   ├── java/com/applydb/
-│   │   │   ├── config/
-│   │   │   ├── security/
-│   │   │   ├── common/
-│   │   │   ├── exception/
-│   │   │   │
-│   │   │   ├── auth/
-│   │   │   ├── user/
-│   │   │   ├── company/
-│   │   │   ├── application/
-│   │   │   ├── interview/
-│   │   │   ├── followup/
-│   │   │   └── dashboard/
-│   │   │
-│   │   └── resources/
-│   │       ├── db/
-│   │       │   └── migration/
-│   │       └── application.yml
-│   │
-│   └── test/
+├── common
+│   ├── exception
+│   ├── response
+│   ├── constant
+│   └── util
 │
-├── pom.xml
-└── README.md
+├── config
+│   ├── security
+│   └── application
+│
+├── infrastructure
+│   ├── persistence
+│   ├── security
+│   ├── storage
+│   │   └── cloudinary
+│   └── email
+│
+└── module
+    │
+    ├── auth
+    │   ├── controller
+    │   ├── service
+    │   ├── repository
+    │   ├── entity
+    │   └── dto
+    │
+    ├── user
+    │   ├── controller
+    │   ├── service
+    │   ├── repository
+    │   ├── entity
+    │   └── dto
+    │
+    ├── template
+    │   ├── controller
+    │   ├── service
+    │   ├── repository
+    │   ├── entity
+    │   └── dto
+    │
+    ├── application
+    │   ├── controller
+    │   ├── service
+    │   ├── repository
+    │   ├── entity
+    │   └── dto
+    │
+    └── refreshtoken
+        ├── service
+        ├── repository
+        ├── entity
+        └── dto
 ```
 
-Each feature module will contain its own controllers, services, repositories, DTOs, entities, and mappers where appropriate.
+The package structure may evolve as the project grows.
+
+### Architecture Principles
+
+- Organize code by business feature rather than global technical layers.
+- Keep business logic inside its respective module.
+- Avoid direct access to another module's repositories or entities.
+- Use module-facing services or interfaces for communication between modules.
+- Keep shared utilities and configurations in appropriate shared packages.
+- Keep Cloudinary integration behind a storage abstraction.
 
 ---
 
-## Database Management
+## Database Design
 
 ApplyDB uses PostgreSQL as its primary database.
 
-Flyway is responsible for managing database schema changes through version-controlled SQL migration files.
+The initial database design consists of four primary tables:
+
+1. `users`
+2. `templates`
+3. `application_data`
+4. `refresh_tokens`
+
+The design combines relational data with JSONB to support user-defined templates and dynamic application records.
+
+### 1. users
+
+Stores user account and profile information.
+
+| Column | Description |
+|---|---|
+| id | Unique user identifier |
+| name | User's full name |
+| email | User's email address; unique |
+| password | Securely hashed password |
+| profile_picture | Cloudinary image URL |
+| profile_picture_public_id | Cloudinary public ID for image management |
+| is_enabled | Indicates whether the account is enabled |
+| created_at | Account creation timestamp |
+| updated_at | Last update timestamp |
+
+Profile pictures are optional.
+
+The `profile_picture_public_id` is stored so the application can identify and manage the corresponding Cloudinary asset.
+
+### 2. templates
+
+Stores reusable templates created by users.
+
+Each template contains a JSONB structure defining its fields and configurations.
+
+| Column | Description |
+|---|---|
+| id | Unique template identifier |
+| user_id | Owner of the template |
+| name | Template name |
+| description | Template description |
+| structure | JSONB containing field definitions |
+| is_default | Indicates whether this is the default template |
+| is_deleted | Soft-delete status |
+| created_at | Creation timestamp |
+| updated_at | Last update timestamp |
+
+#### Example Template Structure
+
+```json
+{
+  "fields": [
+    {
+      "id": "f101",
+      "name": "Company Name",
+      "type": "TEXT",
+      "required": true,
+      "displayOrder": 1
+    },
+    {
+      "id": "f102",
+      "name": "Position",
+      "type": "TEXT",
+      "required": true,
+      "displayOrder": 2
+    },
+    {
+      "id": "f103",
+      "name": "Salary",
+      "type": "NUMBER",
+      "required": false,
+      "displayOrder": 3
+    },
+    {
+      "id": "f104",
+      "name": "Resume",
+      "type": "FILE",
+      "required": false,
+      "displayOrder": 4
+    }
+  ]
+}
+```
+
+Each field has a stable identifier. Field names can change without changing their identifiers.
+
+### 3. application_data
+
+Stores individual job application records.
+
+Each record contains its own copy of the field definitions and its submitted values.
+
+| Column | Description |
+|---|---|
+| id | Unique application identifier |
+| user_id | Owner of the application |
+| template_id | Original template identifier |
+| schema_snapshot | JSONB copy of the template's field definitions |
+| data | JSONB containing submitted field values |
+| created_at | Creation timestamp |
+| updated_at | Last update timestamp |
+
+#### Example Schema Snapshot
+
+When a user creates an application using a template, its field definitions are copied into `schema_snapshot`.
+
+```json
+{
+  "fields": [
+    {
+      "id": "f101",
+      "name": "Company Name",
+      "type": "TEXT",
+      "required": true,
+      "displayOrder": 1
+    },
+    {
+      "id": "f102",
+      "name": "Position",
+      "type": "TEXT",
+      "required": true,
+      "displayOrder": 2
+    },
+    {
+      "id": "f103",
+      "name": "Salary",
+      "type": "NUMBER",
+      "required": false,
+      "displayOrder": 3
+    }
+  ]
+}
+```
+
+#### Example Application Data
+
+Actual values are stored separately in the `data` JSONB column.
+
+```json
+{
+  "f101": "Google",
+  "f102": "Software Engineer",
+  "f103": 80000
+}
+```
+
+The field IDs connect application values to their corresponding field definitions.
+
+### 4. refresh_tokens
+
+Stores refresh token sessions and supports refresh token family management.
+
+A token family represents a chain of refresh tokens belonging to one authenticated session.
+
+| Column | Description |
+|---|---|
+| id | Unique refresh token record identifier |
+| user_id | Owner of the token |
+| token_hash | Secure hash of the refresh token |
+| family_id | Identifier shared by tokens in the same token family |
+| expires_at | Token expiration timestamp |
+| revoked_at | Timestamp when the token was revoked |
+| replaced_by | ID of the replacement refresh token |
+| created_at | Token creation timestamp |
+
+#### Refresh Token Family System
+
+ApplyDB uses refresh token rotation.
+
+The basic process:
+
+1. A user logs in.
+2. The backend generates an access token and a refresh token.
+3. The refresh token is stored securely as a hash in the database.
+4. When the access token expires, the client sends the refresh token.
+5. The backend validates the refresh token.
+6. The old refresh token is revoked.
+7. A new refresh token is generated and associated with the same token family.
+8. The replacement token is stored in the database.
+
+Example:
+
+```text
+Login
+  |
+  v
+Refresh Token A (Family: F1)
+  |
+  | Refresh
+  v
+Refresh Token B (Family: F1)
+  |
+  | Refresh
+  v
+Refresh Token C (Family: F1)
+```
+
+If an already-rotated refresh token is reused, the backend can detect potential token theft and revoke the affected token family.
+
+Additional rules:
+
+- Store refresh tokens as hashes, not plaintext.
+- Generate a new refresh token during every successful rotation.
+- Revoke tokens on logout.
+- Revoke the relevant token family when reuse is detected.
+- Enforce token expiration.
+- Support multiple authenticated sessions for the same user through separate token families.
+
+---
+
+## Core Concepts
+
+### 1. Templates Are Reusable Blueprints
+
+A template is only a starting point for creating new application records.
+
+Users can modify templates whenever they want.
+
+Template modifications only affect applications created afterward.
+
+### 2. Application Records Are Independent
+
+When an application is created, its template definition is copied into its own `schema_snapshot`.
+
+After that, the application record becomes independent of the original template.
+
+For example:
+
+A user creates a template named `Software Engineer`.
+
+They create two applications:
+
+- Google
+- Amazon
+
+Both applications initially use the same template.
+
+However, each has its own schema snapshot and application data.
+
+```text
+Software Engineer Template
+          |
+          |
+     Create Applications
+          |
+     +----+----+
+     |         |
+     v         v
+  Google     Amazon
+     |         |
+     v         v
+ Independent Independent
+  Schema      Schema
+  Snapshot    Snapshot
+```
+
+Changing the template does not affect either application.
+
+Changing Google's fields does not affect Amazon.
+
+### 3. Individual Application Customization
+
+Users can customize the structure of each application independently.
+
+For example, the Google application may originally contain:
+
+| Field | Value |
+|---|---|
+| Company Name | Google |
+| Position | Software Engineer |
+| Salary | 80000 |
+| Resume | resume-v1.pdf |
+
+The user can then:
+
+- Rename `Salary` to `Expected Salary`.
+- Delete the `Resume` field.
+- Add a new field called `Recruiter Name`.
+- Reorder existing fields.
+- Update individual field values.
+
+These changes affect only the Google application.
+
+The original template and Amazon application remain unchanged.
+
+### 4. Stable Field Identifiers
+
+Every field must have a unique, stable identifier.
+
+For example:
+
+```json
+{
+  "id": "f103",
+  "name": "Salary",
+  "type": "NUMBER"
+}
+```
+
+If the user renames `Salary` to `Expected Salary`, the field ID remains `f103`.
+
+The stored application value remains:
+
+```json
+{
+  "f103": 80000
+}
+```
+
+This prevents field renaming from breaking existing application data.
+
+---
+
+## Application Workflow
+
+The main workflow of ApplyDB is:
+
+1. A user registers and logs in.
+2. The user creates a custom template.
+3. The user defines fields and their configurations.
+4. The user selects a template to create a job application.
+5. ApplyDB copies the template's field definitions into the application's `schema_snapshot`.
+6. ApplyDB generates a dynamic form using those field definitions.
+7. The user enters the application information.
+8. The backend validates the submitted values.
+9. The application schema snapshot and submitted values are saved in PostgreSQL.
+10. The user can later edit the application independently of its original template.
+
+---
+
+## Supported Field Types
+
+The initial field types include:
+
+| Field Type | Description |
+|---|---|
+| TEXT | Single-line text |
+| TEXTAREA | Multi-line text |
+| NUMBER | Numeric values |
+| DATE | Date values |
+| BOOLEAN | True/false values |
+| SELECT | Single selection |
+| MULTI_SELECT | Multiple selections |
+| URL | Website or URL |
+| FILE | File attachment |
+
+Field definitions may also support:
+
+- `required`
+- `displayOrder`
+- `placeholder`
+- `config`
+- `visible`
+
+The `config` property can hold additional configuration such as selection options, minimum values, and maximum values.
+
+---
+
+## Authentication and Token Management
+
+ApplyDB uses Spring Security and JWT-based authentication.
+
+### Access Token
+
+- Short-lived token.
+- Used to authenticate API requests.
+- Sent through the Authorization header.
+- Validated by the Spring Security authentication filter.
+
+### Refresh Token
+
+- Longer-lived token.
+- Used to obtain a new access token.
+- Rotated after successful use.
+- Stored as a hash in the database.
+- Associated with a token family.
+
+### Token Family Security
+
+Token families help detect refresh token reuse.
+
+If an old refresh token is used after it has already been rotated, ApplyDB can identify the affected family and revoke its active tokens.
+
+This helps protect authenticated sessions against refresh token theft and replay.
+
+---
+
+## File and Image Storage
+
+ApplyDB uses **Cloudinary** for external file and image storage.
+
+Cloudinary will handle:
+
+- User profile pictures.
+- Resume uploads.
+- Other application-related file attachments.
+
+### Profile Pictures
+
+The `users` table stores:
+
+- `profile_picture`: Cloudinary secure URL.
+- `profile_picture_public_id`: Cloudinary public ID.
+
+The public ID allows the application to update or delete the corresponding image.
+
+### Application File Attachments
+
+Files attached to application records are uploaded to Cloudinary.
+
+The JSONB application data stores file metadata and the Cloudinary reference.
+
+Example:
+
+```json
+{
+  "f104": {
+    "fileName": "software-engineer-resume.pdf",
+    "secureUrl": "https://res.cloudinary.com/example/...",
+    "publicId": "applydb/resumes/user123/resume-v1",
+    "resourceType": "raw",
+    "format": "pdf"
+  }
+}
+```
+
+Actual file contents are not stored in PostgreSQL.
+
+### Storage Rules
+
+- Use Cloudinary for both profile pictures and application attachments.
+- Store Cloudinary references in PostgreSQL.
+- Never store file bytes inside JSONB.
+- Keep uploaded files associated with the appropriate user and application.
+- Delete or replace Cloudinary assets when users explicitly remove or replace them.
+- Validate uploaded file types and sizes on the backend.
+- Keep Cloudinary credentials in environment variables or secure application configuration.
+
+---
+
+## Data Management Rules
+
+These rules are fundamental to ApplyDB's data integrity.
+
+| User Action | Expected Behavior |
+|---|---|
+| Edit a template | Only the template changes |
+| Add a template field | Only future applications use the new field |
+| Delete a template field | Existing applications retain the field |
+| Rename a template field | Existing applications retain their original field name |
+| Reorder template fields | Existing applications retain their original order |
+| Delete a template | Existing applications remain accessible |
+| Rename an application field | Only that application changes |
+| Delete an application field | Only that application's field and value are removed |
+| Add an application field | Only that application receives the new field |
+| Reorder application fields | Only that application's field order changes |
+| Edit an application value | Only that application's value changes |
+| Update a profile picture | Only the user's profile picture changes |
+| Logout | The relevant refresh token is revoked |
+
+### Important Validation Rules
+
+- The backend must validate submitted data against the relevant schema.
+- Required fields must contain valid values.
+- Field values must match their declared types.
+- SELECT and MULTI_SELECT values must match configured options.
+- Field IDs must be unique within their respective schemas.
+- Users must only access their own templates and application records.
+- The backend must derive the authenticated user's ID from the Spring Security principal rather than trusting a frontend-supplied `user_id`.
+
+---
+
+## Development Setup
+
+### Prerequisites
+
+- Java 25
+- PostgreSQL 18
+- Maven
+- Git
+- Cloudinary account
+
+### Clone the Repository
+
+```bash
+git clone <repository-url>
+cd ApplyDB
+```
+
+### Configure the Database
+
+Create a PostgreSQL database for ApplyDB.
+
+Configure the database connection in your application configuration.
+
+Example:
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/applydb
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+```
+
+### Configure Cloudinary
+
+Add the following environment variables:
+
+```env
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+```
+
+Never commit credentials or secrets to the repository.
+
+### Run the Application
+
+Linux/macOS:
+
+```bash
+./mvnw spring-boot:run
+```
+
+Windows:
+
+```bash
+mvnw.cmd spring-boot:run
+```
+
+---
+
+## Database Migration
+
+ApplyDB uses Flyway to manage database schema changes.
 
 Migration files are maintained in:
 
@@ -107,141 +744,66 @@ Migration files are maintained in:
 src/main/resources/db/migration/
 ```
 
-Example:
+Example migration naming convention:
 
 ```text
 V1__create_users_table.sql
-V2__create_companies_table.sql
-V3__create_applications_table.sql
+V2__create_templates_table.sql
+V3__create_application_data_table.sql
+V4__create_refresh_tokens_table.sql
 ```
 
-Hibernate schema management will use:
-
-```yaml
-spring:
-  jpa:
-    hibernate:
-      ddl-auto: validate
-```
-
-This ensures that Hibernate validates the database schema without automatically modifying it.
+All database schema changes should be managed through Flyway migrations.
 
 ---
 
-## Getting Started
+## Project Status
 
-### Prerequisites
+**Current Stage: Initial Development**
 
-Make sure you have the following installed:
-
-- Java Development Kit (JDK) 25
-- Maven
-- PostgreSQL
-- Git
-
-### 1. Clone the Repository
-
-```bash
-git clone <repository-url>
-```
-
-Navigate to the project directory:
-
-```bash
-cd applydb-backend
-```
-
-### 2. Configure Environment Variables
-
-Configure your PostgreSQL database connection using environment variables.
-
-Example:
-
-```env
-DB_URL=jdbc:postgresql://localhost:5432/applydb
-DB_USERNAME=postgres
-DB_PASSWORD=your_password
-```
-
-### 3. Run the Application
-
-Using Maven:
-
-```bash
-./mvnw spring-boot:run
-```
-
-On Windows:
-
-```bash
-mvnw.cmd spring-boot:run
-```
-
-The application will start on:
-
-```text
-http://localhost:8080
-```
-
----
-
-## API Documentation
-
-ApplyDB uses OpenAPI and Swagger UI for API documentation.
-
-Once the application is running, access:
-
-```text
-http://localhost:8080/swagger-ui/index.html
-```
-
-OpenAPI specification:
-
-```text
-http://localhost:8080/v3/api-docs
-```
-
----
-
-## Development Roadmap
-
-- [ ] Project initialization and configuration
-- [ ] PostgreSQL integration
-- [ ] Flyway database migrations
-- [ ] User registration and authentication
-- [ ] JWT-based security
+- [ ] Project configuration
+- [ ] Database schema design
+- [ ] Flyway migrations
+- [ ] User registration
+- [ ] User authentication and authorization
+- [ ] JWT access token implementation
+- [ ] Refresh token rotation and family management
 - [ ] User profile management
-- [ ] Company management
-- [ ] Job application CRUD
-- [ ] Application status management
-- [ ] Interview management
-- [ ] Follow-up and reminder management
-- [ ] Dashboard and analytics
-- [ ] Unit and integration testing
+- [ ] Cloudinary integration
+- [ ] Profile picture upload
+- [ ] Template management
+- [ ] Dynamic field management
+- [ ] Application creation from templates
+- [ ] Independent application schema snapshots
+- [ ] Individual application field customization
+- [ ] Dynamic form generation
+- [ ] Application data validation
+- [ ] Application file uploads
 - [ ] API documentation
-- [ ] Frontend integration
-- [ ] Deployment
+- [ ] Unit and integration testing
 
 ---
 
-## Project Repositories
+## Future Improvements
 
-ApplyDB is organized into separate repositories to keep the backend and frontend independently maintainable.
+Potential future enhancements include:
 
-| Repository | Description |
-|---|---|
-| applydb-backend | Spring Boot REST API |
-| applydb-frontend | Frontend application |
-| applydb-docs | Project documentation |
+- Application status tracking.
+- Search, filtering, and sorting.
+- Application deadlines and reminders.
+- Dashboard with application statistics.
+- Export application records.
+- Resume version management.
+- Interview tracking.
+- Integration with external job platforms.
+- Application activity history.
 
 ---
 
 ## License
 
-This project is currently under development.
-
-License details will be added later.
+License information will be added later.
 
 ---
 
-**ApplyDB — Every Application. One Journey.**
+**ApplyDB — One place to organize every job application.**
