@@ -761,9 +761,9 @@ All database schema changes should be managed through Flyway migrations.
 
 **Current Stage: Initial Development**
 
-- [ ] Project configuration
-- [ ] Database schema design
-- [ ] Flyway migrations
+- [x] Project configuration
+- [x] Database schema design
+- [x] Flyway migrations
 - [ ] User registration
 - [ ] User authentication and authorization
 - [ ] JWT access token implementation
