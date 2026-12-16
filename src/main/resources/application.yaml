@@ -18,3 +18,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+
+app:
+  security:
+    frontendUrl: ${FRONTEND_URL}
+    jwtSecret: ${JWT_SECRET}
+    accessTokenTtl: 15m
+
