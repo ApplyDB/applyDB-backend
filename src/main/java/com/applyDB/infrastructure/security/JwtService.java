@@ -8,18 +8,20 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 import javax.crypto.SecretKey;
-
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
-@RequiredArgsConstructor
 public class JwtService {
 
     private static final String ISSUER = "applydb";
 
     private final SecurityProperties properties;
     private final SecretKey key;
+
+    public JwtService(SecurityProperties properties) {
+        this.properties = properties;
+        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(properties.jwtSecret()));
+    }
 
     public String createAccessToken(UUID userId) {
         Instant now = Instant.now();

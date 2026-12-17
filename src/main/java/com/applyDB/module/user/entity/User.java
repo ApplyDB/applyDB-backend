@@ -3,16 +3,17 @@ package com.applyDB.module.user.entity;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
 @Table(name = "users")
 @Getter
+@Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
 public class User {
 
     @Id
@@ -34,6 +35,7 @@ public class User {
     @Column(name = "profile_picture_public_id")
     private String profilePicturePublicId;
 
+    @Builder.Default
     @Column(name = "is_enabled", nullable = false)
     private boolean enabled = true;
 
@@ -44,10 +46,4 @@ public class User {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-
-    public User(String name, String email, String passwordHash) {
-        this.name = name;
-        this.email = email;
-        this.password = passwordHash;
-    }
 }

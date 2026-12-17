@@ -24,4 +24,5 @@ app:
     frontendUrl: ${FRONTEND_URL}
     jwtSecret: ${JWT_SECRET}
     accessTokenTtl: 15m
+    refreshTokenTtl: 7d
 
