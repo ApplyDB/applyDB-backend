@@ -4,7 +4,7 @@ public record FieldDefinition(
         String id,
         String name,
         FieldType type,
-        boolean required,
+        Boolean required,
         int displayOrder,
         String placeholder,
         Boolean visible,
