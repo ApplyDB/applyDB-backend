@@ -51,6 +51,7 @@ public class AuthService {
 
     // not @Transactional: an outer rollback would undo the reuse revocation
     public AuthTokens refresh(String refreshToken) {
+        if (refreshToken == null) throw new InvalidRefreshTokenException();
         RotatedToken rotated = refreshTokenService.rotate(refreshToken);
         if (!userService.isEnabled(rotated.userId())) {
             refreshTokenService.revoke(rotated.refreshToken());
@@ -62,6 +63,7 @@ public class AuthService {
     }
 
     public void logout(String refreshToken) {
+        if (refreshToken == null) return;
         refreshTokenService.revoke(refreshToken);
     }
 }

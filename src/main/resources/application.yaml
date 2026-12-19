@@ -25,4 +25,4 @@ app:
     jwtSecret: ${JWT_SECRET}
     accessTokenTtl: 15m
     refreshTokenTtl: 7d
-
+    cookieSecure: ${COOKIE_SECURE:true}
