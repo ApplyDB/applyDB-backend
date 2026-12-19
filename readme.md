@@ -23,6 +23,7 @@ ApplyDB aims to provide a flexible alternative to spreadsheets and traditional j
 - [Development Setup](#development-setup)
 - [Database Migration](#database-migration)
 - [Project Status](#project-status)
+- [Documentation](#documentation)
 - [Future Improvements](#future-improvements)
 
 ---
@@ -32,6 +33,7 @@ ApplyDB aims to provide a flexible alternative to spreadsheets and traditional j
 ### 1. User Management
 
 - User registration and login.
+- Google sign-in (OAuth2).
 - Secure password hashing.
 - User profile management.
 - Profile picture upload and management.
@@ -107,6 +109,7 @@ After creation:
 | Spring Boot 4.2.0 | Backend framework |
 | Spring Data JPA | Database access |
 | Spring Security | Authentication and authorization |
+| Spring Security OAuth2 Client | Google sign-in |
 | PostgreSQL 18 | Primary database |
 | JSONB | Dynamic data storage |
 | Flyway | Database migration |
@@ -128,7 +131,7 @@ Each business module owns its related business logic and persistence operations.
 ### Proposed Package Structure
 
 ```text
-com.applydb
+com.applyDB
 │
 ├── common
 │   ├── exception
@@ -152,8 +155,10 @@ com.applydb
     ├── auth
     │   ├── controller
     │   ├── service
+    │   ├── oauth
     │   ├── repository
     │   ├── entity
+    │   ├── exception
     │   └── dto
     │
     ├── user
@@ -161,6 +166,8 @@ com.applydb
     │   ├── service
     │   ├── repository
     │   ├── entity
+    │   ├── mapper
+    │   ├── exception
     │   └── dto
     │
     ├── template
@@ -181,6 +188,7 @@ com.applydb
         ├── service
         ├── repository
         ├── entity
+        ├── exception
         └── dto
 ```
 
@@ -191,6 +199,7 @@ The package structure may evolve as the project grows.
 - Organize code by business feature rather than global technical layers.
 - Keep business logic inside its respective module.
 - Avoid direct access to another module's repositories or entities.
+- Modules talk to each other only through their services, and pass DTOs, never entities.
 - Use module-facing services or interfaces for communication between modules.
 - Keep shared utilities and configurations in appropriate shared packages.
 - Keep Cloudinary integration behind a storage abstraction.
@@ -201,12 +210,13 @@ The package structure may evolve as the project grows.
 
 ApplyDB uses PostgreSQL as its primary database.
 
-The initial database design consists of four primary tables:
+The database design consists of five tables:
 
 1. `users`
-2. `templates`
-3. `application_data`
-4. `refresh_tokens`
+2. `user_oauth_accounts`
+3. `templates`
+4. `job_applications`
+5. `refresh_tokens`
 
 The design combines relational data with JSONB to support user-defined templates and dynamic application records.
 
@@ -218,8 +228,8 @@ Stores user account and profile information.
 |---|---|
 | id | Unique user identifier |
 | name | User's full name |
-| email | User's email address; unique |
-| password | Securely hashed password |
+| email | User's email address; unique, case-insensitive |
+| password | Hashed password. Null for users who only sign in with Google |
 | profile_picture | Cloudinary image URL |
 | profile_picture_public_id | Cloudinary public ID for image management |
 | is_enabled | Indicates whether the account is enabled |
@@ -230,7 +240,19 @@ Profile pictures are optional.
 
 The `profile_picture_public_id` is stored so the application can identify and manage the corresponding Cloudinary asset.
 
-### 2. templates
+### 2. user_oauth_accounts
+
+Links a user to an external sign-in provider such as Google.
+
+| Column | Description |
+|---|---|
+| id | Unique identifier |
+| user_id | The linked user |
+| provider | Provider name, for example `google` |
+| provider_user_id | The provider's own user ID (`sub`); unique per provider |
+| created_at | Link creation timestamp |
+
+### 3. templates
 
 Stores reusable templates created by users.
 
@@ -245,6 +267,7 @@ Each template contains a JSONB structure defining its fields and configurations.
 | structure | JSONB containing field definitions |
 | is_default | Indicates whether this is the default template |
 | is_deleted | Soft-delete status |
+| version | Optimistic locking counter |
 | created_at | Creation timestamp |
 | updated_at | Last update timestamp |
 
@@ -287,7 +310,7 @@ Each template contains a JSONB structure defining its fields and configurations.
 
 Each field has a stable identifier. Field names can change without changing their identifiers.
 
-### 3. application_data
+### 4. job_applications
 
 Stores individual job application records.
 
@@ -300,8 +323,11 @@ Each record contains its own copy of the field definitions and its submitted val
 | template_id | Original template identifier |
 | schema_snapshot | JSONB copy of the template's field definitions |
 | data | JSONB containing submitted field values |
+| version | Optimistic locking counter |
 | created_at | Creation timestamp |
 | updated_at | Last update timestamp |
+
+The template must belong to the same user as the application. The database enforces this with a composite foreign key.
 
 #### Example Schema Snapshot
 
@@ -349,7 +375,7 @@ Actual values are stored separately in the `data` JSONB column.
 
 The field IDs connect application values to their corresponding field definitions.
 
-### 4. refresh_tokens
+### 5. refresh_tokens
 
 Stores refresh token sessions and supports refresh token family management.
 
@@ -359,7 +385,7 @@ A token family represents a chain of refresh tokens belonging to one authenticat
 |---|---|
 | id | Unique refresh token record identifier |
 | user_id | Owner of the token |
-| token_hash | Secure hash of the refresh token |
+| token_hash | SHA-256 hash of the refresh token |
 | family_id | Identifier shared by tokens in the same token family |
 | expires_at | Token expiration timestamp |
 | revoked_at | Timestamp when the token was revoked |
@@ -398,7 +424,7 @@ Refresh Token B (Family: F1)
 Refresh Token C (Family: F1)
 ```
 
-If an already-rotated refresh token is reused, the backend can detect potential token theft and revoke the affected token family.
+If an already-rotated refresh token is reused, the backend detects potential token theft and revokes the affected token family.
 
 Additional rules:
 
@@ -518,7 +544,7 @@ This prevents field renaming from breaking existing application data.
 
 The main workflow of ApplyDB is:
 
-1. A user registers and logs in.
+1. A user registers and logs in, with a password or with Google.
 2. The user creates a custom template.
 3. The user defines fields and their configurations.
 4. The user selects a template to create a job application.
@@ -565,26 +591,38 @@ ApplyDB uses Spring Security and JWT-based authentication.
 
 ### Access Token
 
-- Short-lived token.
+- Short-lived token (15 minutes).
 - Used to authenticate API requests.
 - Sent through the Authorization header.
 - Validated by the Spring Security authentication filter.
+- Returned in the response body.
 
 ### Refresh Token
 
-- Longer-lived token.
+- Longer-lived token (7 days).
 - Used to obtain a new access token.
 - Rotated after successful use.
 - Stored as a hash in the database.
 - Associated with a token family.
+- Sent to the browser in an `HttpOnly`, `SameSite=Lax` cookie, never in a response body.
 
 ### Token Family Security
 
 Token families help detect refresh token reuse.
 
-If an old refresh token is used after it has already been rotated, ApplyDB can identify the affected family and revoke its active tokens.
+If an old refresh token is used after it has already been rotated, ApplyDB identifies the affected family and revokes its active tokens.
 
 This helps protect authenticated sessions against refresh token theft and replay.
+
+### Google Sign-In
+
+Users can sign in with Google. Identity is Google's user ID, not the email.
+
+- A first-time Google user gets an account with no password.
+- A Google sign-in is never linked to an existing account with the same email, because emails are not verified at registration.
+- After sign-in the browser is redirected to the frontend, which calls `POST /api/v1/auth/refresh` to get an access token.
+
+See `SECURITY.md` for the full flow and configuration.
 
 ---
 
@@ -659,7 +697,7 @@ These rules are fundamental to ApplyDB's data integrity.
 | Reorder application fields | Only that application's field order changes |
 | Edit an application value | Only that application's value changes |
 | Update a profile picture | Only the user's profile picture changes |
-| Logout | The relevant refresh token is revoked |
+| Logout | The relevant refresh token family is revoked |
 
 ### Important Validation Rules
 
@@ -682,6 +720,7 @@ These rules are fundamental to ApplyDB's data integrity.
 - Maven
 - Git
 - Cloudinary account
+- Google Cloud project with an OAuth client (for Google sign-in)
 
 ### Clone the Repository
 
@@ -705,6 +744,20 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 ```
+
+### Configure Security
+
+Add the following environment variables:
+
+```env
+JWT_SECRET=            # openssl rand -base64 32
+FRONTEND_URL=http://localhost:5173
+COOKIE_SECURE=false    # local HTTP only
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+```
+
+In Google Cloud Console, add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI of your OAuth client.
 
 ### Configure Cloudinary
 
@@ -744,16 +797,14 @@ Migration files are maintained in:
 src/main/resources/db/migration/
 ```
 
-Example migration naming convention:
+Current migrations:
 
 ```text
-V1__create_users_table.sql
-V2__create_templates_table.sql
-V3__create_application_data_table.sql
-V4__create_refresh_tokens_table.sql
+V1__init_schema.sql
+V2__oauth_accounts.sql
 ```
 
-All database schema changes should be managed through Flyway migrations.
+Never edit a migration after it has been shared. All database schema changes should be made through new Flyway migrations.
 
 ---
 
@@ -764,10 +815,13 @@ All database schema changes should be managed through Flyway migrations.
 - [x] Project configuration
 - [x] Database schema design
 - [x] Flyway migrations
-- [ ] User registration
-- [ ] User authentication and authorization
-- [ ] JWT access token implementation
-- [ ] Refresh token rotation and family management
+- [x] Global error handling
+- [x] User registration
+- [x] User authentication and authorization
+- [x] JWT access token implementation
+- [x] Refresh token rotation and family management
+- [x] Google sign-in (OAuth2)
+- [x] Current user endpoint (`GET /api/v1/users/me`)
 - [ ] User profile management
 - [ ] Cloudinary integration
 - [ ] Profile picture upload
@@ -784,10 +838,23 @@ All database schema changes should be managed through Flyway migrations.
 
 ---
 
+## Documentation
+
+| File | Covers |
+|---|---|
+| `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
+| `auth.md` | Auth module endpoints and flows |
+| `user.md` | User module and `UserService` |
+| `exception/README.md` | Error handling conventions |
+
+---
+
 ## Future Improvements
 
 Potential future enhancements include:
 
+- Rate limiting on login and registration.
+- Email verification.
 - Application status tracking.
 - Search, filtering, and sorting.
 - Application deadlines and reminders.
