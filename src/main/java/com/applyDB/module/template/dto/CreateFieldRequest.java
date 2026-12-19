@@ -12,4 +12,7 @@ public record CreateFieldRequest(
         Boolean visible,
         FieldConfig config
 ) {
+    public CreateFieldRequest {
+        required = required == null ? Boolean.FALSE : required;
+    }
 }
