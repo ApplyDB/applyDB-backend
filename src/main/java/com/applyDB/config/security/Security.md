@@ -1,22 +1,33 @@
 # Security
 
-Stateless JWT authentication with Spring Security 7. Every endpoint is protected unless listed as public.
+Stateless JWT authentication with Spring Security 7, plus Google sign-in. Every endpoint is protected unless listed as public.
 
 ## What lives where
 
 | Class | Location (`com.applyDB.…`) | Job |
 |---|---|---|
-| `SecurityConfig` | `config.security` | Filter chain, access rules, CORS, password encoder |
+| `SecurityConfig` | `config.security` | Two filter chains, access rules, CORS, password encoder |
 | `SecurityProperties` | `config.security` | `app.security.*` settings |
 | `JwtService` | `infrastructure.security` | Creates and verifies access tokens |
 | `JwtAuthenticationFilter` | `infrastructure.security` | Reads the Bearer token |
 | `AuthPrincipal` | `infrastructure.security` | The logged-in user's ID |
-| `SecurityErrorHandler` | `infrastructure.security` | 401 and 403 responses |
+| `SecurityErrorHandler` | `infrastructure.security` | 401 and 403 responses from the filter chain |
+| `AuthController`, `AuthService` | `module.auth` | Register, login, refresh, logout |
+| `RefreshCookie` | `module.auth.controller` | Builds the refresh token cookie |
+| `OAuthLoginService` | `module.auth.service` | Google sign-in rules |
+| `OAuth2LoginSuccessHandler`, `OAuth2LoginFailureHandler` | `module.auth.oauth` | Finish the Google flow and redirect to the frontend |
+| `RefreshTokenService` | `module.refreshtoken.service` | Issues, rotates and revokes refresh tokens |
 | `CustomUserDetails`, `CustomUserDetailsService` | `module.user.service` | Loads a user by email for password login |
+
+## Filter chains
+
+1. **OAuth chain** (`/oauth2/**`, `/login/oauth2/**`): uses a short-lived session, only to hold the OAuth `state` during the redirect. The session is destroyed when sign-in finishes.
+2. **API chain** (everything else): fully stateless, authenticated by the Bearer token.
 
 ## Public endpoints
 
-- `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout` (rules are ready, endpoints not built yet)
+- `POST /api/v1/auth/register`, `/login`, `/refresh`, `/logout`
+- `/oauth2/authorization/google` and `/login/oauth2/code/google`
 - `/actuator/health`, `/error`
 - `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html` (disable springdoc in production)
 
@@ -35,30 +46,72 @@ The client sends `Authorization: Bearer <access-token>`.
 
 ## Making an endpoint public
 
-Add it to `authorizeHttpRequests` in `SecurityConfig`, above `anyRequest().authenticated()`. Name the HTTP method and exact path where possible.
+Add it to `authorizeHttpRequests` in the API chain of `SecurityConfig`, above `anyRequest().authenticated()`. Name the HTTP method and exact path where possible.
+
+## Tokens
+
+- **Access token:** JWT, HS256, 15 minutes, returned in the response body. It holds only the user ID.
+- **Refresh token:** a random string, 7 days. Only its SHA-256 hash is stored. It is sent in an `HttpOnly`, `SameSite=Lax` cookie scoped to `/api/v1/auth`.
+- **Rotation:** every refresh revokes the old token and issues a new one in the same family.
+- **Reuse detection:** using an already-rotated token revokes the whole family.
+- **Logout:** revokes the family. Repeating it is safe.
+- A disabled user keeps access until the access token expires, but cannot refresh.
+
+## Login flows
+
+**Password:** `POST /login` returns an access token and sets the refresh cookie.
+
+**Google:** the frontend sends the browser to `/oauth2/authorization/google`. On success, the refresh cookie is set and the browser is redirected to `{frontendUrl}/oauth/success`. The frontend then calls `POST /refresh` for an access token. On failure the redirect is `{frontendUrl}/login?error=<code>`.
+
+| Error code | Meaning |
+|---|---|
+| `email_not_verified` | Google did not confirm the email |
+| `account_exists` | The email is already registered another way |
+| `account_disabled` | The linked account is disabled |
+| `oauth_failed` | Anything else (see the server log) |
+
+## Google account rules
+
+- Identity is Google's `sub`, stored in `user_oauth_accounts`, never the email.
+- A first-time Google user gets a user with **no password**.
+- A Google sign-in is **never linked** to an existing account, because emails are not verified at registration. An attacker could otherwise register a victim's address first and keep the password.
+- A user created with Google cannot log in with a password.
 
 ## Configuration
 
 ```yaml
 app:
   security:
-    jwt-secret: ${JWT_SECRET}
+    jwt-secret: ${JWT_SECRET}               # openssl rand -base64 32
     access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    cookie-secure: ${COOKIE_SECURE:true}    # false for local HTTP
     frontend-url: ${FRONTEND_URL:http://localhost:5173}
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: [openid, profile, email]
 ```
 
-Generate a secret with `openssl rand -base64 32`. Never commit it.
+Register `{baseUrl}/login/oauth2/code/google` as an authorized redirect URI in Google Cloud Console. Never commit secrets.
 
 ## Design choices
 
-- **Access token:** HS256, 15 minutes, holds only the user ID and standard claims.
-- **No database lookup per request:** a disabled user keeps access until the token expires.
-- **Passwords:** `DelegatingPasswordEncoder` (BCrypt by default). Never store or log plain text.
-- **CSRF:** disabled, because the API authenticates with the Bearer header. Any endpoint that relies on a cookie needs its own protection.
+- **CSRF:** disabled. The API uses the Bearer header. The refresh and logout cookie relies on `SameSite=Lax`, which assumes the frontend and API are on the same site. A cross-site frontend would need `SameSite=None` plus CSRF protection.
 - **CORS:** only `frontend-url` is allowed, with credentials.
+- **Passwords:** `DelegatingPasswordEncoder` (BCrypt by default), at most 72 bytes.
+- **Login errors:** wrong email, wrong password and disabled account all return the same message.
 
-## Not built yet
+## Known gaps
 
-- Registration and login.
-- Refresh tokens: SHA-256 hashed, rotated, grouped by family, sent in an `HttpOnly`, `SameSite=Lax` cookie. This assumes the frontend and API are on the same site.
-- Google sign-in (OAuth2). Needs a `V2` migration, since `users.password` is currently `NOT NULL`.
+- No rate limiting on login and register.
+- No email verification.
+- Expired refresh tokens are never deleted.
+- A password user cannot add Google later, and a Google user cannot set a password.
+- Behind a proxy, set `server.forward-headers-strategy=framework` so the Google redirect URI is correct.

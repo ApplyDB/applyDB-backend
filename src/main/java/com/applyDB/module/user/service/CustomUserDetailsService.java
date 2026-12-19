@@ -19,6 +19,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Transactional(readOnly = true)
     public CustomUserDetails loadUserByUsername(String email) {
         return userRepository.findByEmail(email)
+                .filter(u -> u.getPassword() != null)
                 .map(u -> new CustomUserDetails(u.getId(), u.getEmail(), u.isEnabled(), u.getPassword()))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }

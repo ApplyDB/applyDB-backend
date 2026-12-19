@@ -50,6 +50,13 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    public boolean existsByEmail(String email) {
+        return userRepository.findByEmail(email.strip().toLowerCase(Locale.ROOT)).isPresent();
+    }
+
+
+
+    @Transactional(readOnly = true)
     public boolean isEnabled(UUID userId) {
         return userRepository.findById(userId).map(User::isEnabled).orElse(false);
     }

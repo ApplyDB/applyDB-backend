@@ -26,7 +26,7 @@ public class User {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(nullable = false)
+    @Column(length = 255)
     private String password;
 
     @Column(name = "profile_picture", columnDefinition = "text")
