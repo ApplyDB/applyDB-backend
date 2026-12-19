@@ -1,5 +1,6 @@
 package com.applyDB.module.user.service;
 
+import com.applyDB.common.exception.ResourceNotFoundException;
 import com.applyDB.module.user.dto.CreateUserRequest;
 import com.applyDB.module.user.dto.UserResponse;
 import com.applyDB.module.user.entity.User;
@@ -54,7 +55,12 @@ public class UserService {
         return userRepository.findByEmail(email.strip().toLowerCase(Locale.ROOT)).isPresent();
     }
 
-
+    @Transactional(readOnly = true)
+    public UserResponse getById(UUID userId) {
+        return userRepository.findById(userId)
+                .map(userMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
 
     @Transactional(readOnly = true)
     public boolean isEnabled(UUID userId) {
