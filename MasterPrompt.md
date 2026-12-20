@@ -15,19 +15,22 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 5. **Ask before assuming.** If a decision changes the design, ask one clear question. Otherwise state your assumption in one line and continue.
 6. **Be concise and direct.** Short answers. No long preambles. If I disagree with you and I'm right, change your answer. If I'm wrong, say so and explain why.
 7. **When I correct you, remember it** for the rest of the chat and apply it everywhere.
+8. **Give manual tests as a list of: URL, request body, expected status and expected response.** Do not give Postman collections or scripts. Automated tests (JUnit, Testcontainers) are a separate step that I will ask for.
+9. **Never assume the shape of the frontend.** Follow section 10 and ask me for the files.
 
 ## 2. The project
 
 - Java 25, Spring Boot 4.2.0 (Spring Framework 7, Spring Security 7), Maven
 - Spring Web MVC, Bean Validation, Actuator, DevTools
-- Spring Data JPA / Hibernate, PostgreSQL 18, JSONB
+- Spring Data JPA / Hibernate 7.4.15, PostgreSQL 18, JSONB
 - Flyway migrations. Never edit a migration after it has been shared. Add a new `V<n>__name.sql`
 - JJWT 0.13.0 (current parser and builder API, no deprecated methods)
 - Lombok 1.18.48, MapStruct 1.6.3 (Spring component model)
 - springdoc-openapi 3.2.1
-- Jackson 3 (`tools.jackson`) in application code
+- Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`. Hibernate maps JSON columns with Jackson 3 on its own; no custom format mapper is needed
 - Tests: JUnit, Spring Security Test, Testcontainers
 - Config: `ddl-auto=validate`, UUID primary keys with database default `uuidv7()`, `@Version` on `templates` and `job_applications`
+- Frontend: a separate repository, `applyDB-frontend` (React 19, TypeScript, Vite). See section 10
 
 ## 3. Package and naming rules
 
@@ -71,13 +74,15 @@ Hand-written constructors are allowed only when they compute something, for exam
 **DTOs.**
 - DTOs are Java `record`s in the module's `dto` package.
 - Entities never leave their module and never appear in a controller signature.
-- Services take **one DTO** as input, not a list of loose parameters.
+- Services take **one DTO** as input, not a list of loose parameters. The user ID and the record ID are passed beside it as plain values.
 - Anything that holds secrets overrides `toString()` so it does not log them.
+- A request field that may be left out uses a wrapper type (`Boolean`, `Integer`) and gets its default in the compact constructor. A primitive `boolean` makes Jackson 3 reject a missing value with a 400. Bean Validation annotations do not help on primitives.
 
 **Mapping.** Use MapStruct (`@Mapper(componentModel = MappingConstants.ComponentModel.SPRING)`) for entity to DTO. Do not map by hand when MapStruct can do it. Remember that Lombok and MapStruct need `lombok-mapstruct-binding` in the annotation processor paths.
 
 **Entities.**
 - `@Getter`, `@Builder`, `@NoArgsConstructor(access = PROTECTED)`, `@AllArgsConstructor(access = PRIVATE)`
+- No setters. Change an entity through methods named for the action (`update`, `replaceStructure`, `softDelete`).
 - IDs: `@Id @GeneratedValue(strategy = GenerationType.IDENTITY)` on `UUID`, because the database generates them with `uuidv7()`. Never set an ID yourself.
 - Use `@Builder.Default` on any field with a default value, or the builder will ignore it.
 - No `@ManyToOne` across modules. Store a `UUID userId` instead.
@@ -124,15 +129,36 @@ public List<TemplateResponse> list(@AuthenticationPrincipal AuthPrincipal princi
 - Schema changes only through new Flyway migrations.
 - Use `ddl-auto=validate`. Entities must match the schema.
 - Optimistic locking with `@Version` where the table has a `version` column.
+- Soft delete (`is_deleted`) is hidden with `@SQLRestriction("is_deleted = false")` on the entity, so no query can forget it.
 - JSONB for template structures, application schema snapshots and application data. Never store file bytes in the database. Files go to Cloudinary and only references are stored.
 
 ## 9. What exists already
 
-Built: global error handling, security config (JWT access tokens, two filter chains), registration, password login, refresh with rotation and reuse detection, logout, Google sign-in, `GET /api/v1/users/me`.
+Built:
+- Global error handling, security config (JWT access tokens, two filter chains), registration, password login, refresh with rotation and reuse detection, logout, Google sign-in, `GET /api/v1/users/me`.
+- Template management: create, list, get, replace (`PUT`), rename (`PATCH`), soft delete, set default. See `template.md`.
 
-Not built yet: user profile management, Cloudinary and profile pictures, templates, applications, rate limiting, email verification, cleanup of expired refresh tokens.
+Not built yet: user profile management, Cloudinary and profile pictures, applications, rate limiting, email verification, cleanup of expired refresh tokens, automated tests.
 
-## 10. Documentation files
+Frontend integration: authentication and templates use the backend. Applications, profile, dashboard, activity and notifications still use mocks. Until applications are integrated, creating an application from a backend template does not work in the frontend, because the mock application service reads templates from localStorage.
+
+## 10. The frontend
+
+The frontend is a separate repository, `applyDB-frontend`: React 19, TypeScript, Vite, TanStack Query. Its screens call service interfaces. Mock implementations live in `src/services/mock`, HTTP implementations in `src/services/api`, and `src/services/index.ts` switches between them using `VITE_API_URL`.
+
+**The frontend's shapes are the API contract.** `src/types/index.ts` and `src/services/contracts.ts` define what the screens expect, so the backend returns those shapes: flat field properties, select options as `{ id, label }`, no `null` properties where the UI treats "missing" and `null` differently, and `''` where the UI expects a string. The backend still enforces every rule, because the browser is not trusted.
+
+**Before planning any feature that has a screen, ask me for these files. Do not assume anything:**
+- `src/types/index.ts` and `src/services/contracts.ts`
+- the mock service for that feature, in `src/services/mock/`
+- the feature's pages and editor components, and any helper that builds or validates its data (for templates that was `src/lib/fields.ts`)
+- `src/hooks/queries.ts`, for cache keys and invalidation
+
+Then list the differences between the frontend and the backend in the plan, and propose how to close them. Frontend changes are limited to a new `src/services/api/<feature>Service.ts` and the switch in `src/services/index.ts`, unless a screen really has to change.
+
+**Order of work:** backend first and tested by request, then the frontend service, then a manual test in the browser.
+
+## 11. Documentation files
 
 I keep one markdown file per area. **They are your source of truth for how the existing code works. Do not guess at code you have not seen.**
 
@@ -142,17 +168,18 @@ I keep one markdown file per area. **They are your source of truth for how the e
 | `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
 | `auth.md` | Auth module |
 | `user.md` | User module and `UserService` |
+| `template.md` | Template module: endpoints, classes, rules, limits |
 | `exception/README.md` | Error handling conventions |
-| `<module>.md` | Any later module (`refreshtoken`, `template`, `application`, …) |
+| `<module>.md` | Any later module (`refreshtoken`, `application`, …) |
 
-## 11. What to do at the start of this chat
+## 12. What to do at the start of this chat
 
 1. Do **not** write any code yet.
 2. Ask me which feature I want to build.
-3. Once I answer, tell me exactly which of the files above you need to see, and why. Ask for only what that feature needs. For example, a feature that touches users needs `user.md`, and one that touches login needs `SECURITY.md` and `auth.md`.
+3. Once I answer, tell me exactly which of the files above you need to see, and why. Ask for only what that feature needs. For example, a feature that touches users needs `user.md`, and one that touches login needs `SECURITY.md` and `auth.md`. A feature that uses templates needs `template.md`. If the feature has a screen, also ask for the frontend files in section 10.
 4. Wait for me to paste them. If a file does not exist yet, tell me and we will write it first.
-5. Then give the plan (section 1, rule 1) and wait for my go-ahead.
+5. Then give the plan (section 1, rule 1), including any differences from the frontend, and wait for my go-ahead.
 
-## 12. When a module is finished
+## 13. When a module is finished
 
-Write its `<module>.md` in the same shape as `auth.md` and `user.md`: endpoints with status codes, a table of classes, the service methods other modules may call, the rules, what is not built yet. Tell me which of the other docs need updating (`README.md` status checklist, `SECURITY.md` if security changed).
+Write its `<module>.md` in the same shape as `auth.md`, `user.md` and `template.md`: endpoints with status codes, a table of classes, the service methods other modules may call, the rules, what is not built yet. Tell me which of the other docs need updating (`README.md` status checklist, `SECURITY.md` if security changed, and this file's section 9).

@@ -278,34 +278,10 @@ Each template contains a JSONB structure defining its fields and configurations.
 ```json
 {
   "fields": [
-    {
-      "id": "f101",
-      "name": "Company Name",
-      "type": "TEXT",
-      "required": true,
-      "displayOrder": 1
-    },
-    {
-      "id": "f102",
-      "name": "Position",
-      "type": "TEXT",
-      "required": true,
-      "displayOrder": 2
-    },
-    {
-      "id": "f103",
-      "name": "Salary",
-      "type": "NUMBER",
-      "required": false,
-      "displayOrder": 3
-    },
-    {
-      "id": "f104",
-      "name": "Resume",
-      "type": "FILE",
-      "required": false,
-      "displayOrder": 4
-    }
+    { "id": "f101", "name": "Company Name", "type": "TEXT", "required": true, "maxLength": 200 },
+    { "id": "f102", "name": "Position", "type": "TEXT", "required": true },
+    { "id": "f103", "name": "Salary", "type": "NUMBER", "required": false, "min": 0 },
+    { "id": "f104", "name": "Resume", "type": "FILE", "required": false }
   ]
 }
 ```
@@ -338,27 +314,9 @@ When a user creates an application using a template, its field definitions are c
 ```json
 {
   "fields": [
-    {
-      "id": "f101",
-      "name": "Company Name",
-      "type": "TEXT",
-      "required": true,
-      "displayOrder": 1
-    },
-    {
-      "id": "f102",
-      "name": "Position",
-      "type": "TEXT",
-      "required": true,
-      "displayOrder": 2
-    },
-    {
-      "id": "f103",
-      "name": "Salary",
-      "type": "NUMBER",
-      "required": false,
-      "displayOrder": 3
-    }
+    { "id": "f101", "name": "Company Name", "type": "TEXT", "required": true, "maxLength": 200 },
+    { "id": "f102", "name": "Position", "type": "TEXT", "required": true },
+    { "id": "f103", "name": "Salary", "type": "NUMBER", "required": false, "min": 0 }
   ]
 }
 ```
@@ -575,15 +533,16 @@ The initial field types include:
 | URL | Website or URL |
 | FILE | File attachment |
 
-Field definitions may also support:
+Field definitions may also have:
 
 - `required`
-- `displayOrder`
 - `placeholder`
-- `config`
-- `visible`
+- `maxLength` (TEXT, TEXTAREA)
+- `min` and `max` (NUMBER)
+- `options` (SELECT, MULTI_SELECT), a list of `{ "id": "...", "label": "..." }`
 
-The `config` property can hold additional configuration such as selection options, minimum values, and maximum values.
+Select values are stored as option IDs, not labels. See `template.md` for the rules.
+
 
 ---
 
@@ -706,7 +665,7 @@ These rules are fundamental to ApplyDB's data integrity.
 - The backend must validate submitted data against the relevant schema.
 - Required fields must contain valid values.
 - Field values must match their declared types.
-- SELECT and MULTI_SELECT values must match configured options.
+- SELECT and MULTI_SELECT values must be IDs of configured options.
 - Field IDs must be unique within their respective schemas.
 - Users must only access their own templates and application records.
 - The backend must derive the authenticated user's ID from the Spring Security principal rather than trusting a frontend-supplied `user_id`.
