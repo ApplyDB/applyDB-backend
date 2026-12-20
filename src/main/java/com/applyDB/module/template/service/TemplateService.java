@@ -1,14 +1,11 @@
 package com.applyDB.module.template.service;
 
 import com.applyDB.common.exception.ResourceNotFoundException;
-import com.applyDB.module.template.dto.CreateFieldRequest;
-import com.applyDB.module.template.dto.CreateTemplateRequest;
 import com.applyDB.module.template.dto.FieldDefinition;
-import com.applyDB.module.template.dto.ReorderFieldsRequest;
+import com.applyDB.module.template.dto.SaveTemplateRequest;
+import com.applyDB.module.template.dto.SelectOption;
 import com.applyDB.module.template.dto.TemplateResponse;
 import com.applyDB.module.template.dto.TemplateStructure;
-import com.applyDB.module.template.dto.TemplateSummaryResponse;
-import com.applyDB.module.template.dto.UpdateFieldRequest;
 import com.applyDB.module.template.dto.UpdateTemplateRequest;
 import com.applyDB.module.template.entity.Template;
 import com.applyDB.module.template.exception.InvalidTemplateException;
@@ -18,14 +15,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -34,12 +25,10 @@ public class TemplateService {
     private final TemplateRepository templateRepository;
     private final TemplateMapper templateMapper;
     private final TemplateStructureValidator structureValidator;
-    private final FieldFactory fieldFactory;
 
     @Transactional
-    public TemplateResponse create(UUID userId, CreateTemplateRequest request) {
-        TemplateStructure structure = new TemplateStructure(buildFields(request.fields()));
-        structureValidator.validate(structure);
+    public TemplateResponse create(UUID userId, SaveTemplateRequest request) {
+        TemplateStructure structure = buildStructure(request.fields());
 
         Template template = Template.builder()
                 .userId(userId)
@@ -52,16 +41,27 @@ public class TemplateService {
     }
 
     @Transactional(readOnly = true)
-    public List<TemplateSummaryResponse> findAll(UUID userId) {
+    public List<TemplateResponse> findAll(UUID userId) {
         return templateRepository.findAllByUserIdOrderByDefaultTemplateDescCreatedAtDesc(userId)
                 .stream()
-                .map(templateMapper::toSummary)
+                .map(templateMapper::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public TemplateResponse findById(UUID userId, UUID id) {
         return templateMapper.toResponse(getOwned(userId, id));
+    }
+
+    /** Replaces name, description and all fields at once. */
+    @Transactional
+    public TemplateResponse replace(UUID userId, UUID id, SaveTemplateRequest request) {
+        Template template = getOwned(userId, id);
+        TemplateStructure structure = buildStructure(request.fields());
+
+        template.update(request.name().strip(), blankToNull(request.description()));
+        template.replaceStructure(structure);
+        return templateMapper.toResponse(templateRepository.saveAndFlush(template));
     }
 
     @Transactional
@@ -102,103 +102,45 @@ public class TemplateService {
         return templateMapper.toResponse(templateRepository.saveAndFlush(target));
     }
 
-    @Transactional
-    public TemplateResponse addField(UUID userId, UUID id, CreateFieldRequest request) {
-        Template template = getOwned(userId, id);
-        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
-
-        Set<String> usedIds = fields.stream().map(FieldDefinition::id).collect(Collectors.toSet());
-        fields.add(fieldFactory.create(request, fields.size() + 1, usedIds));
-
-        return saveFields(template, fields);
-    }
-
-    @Transactional
-    public TemplateResponse updateField(UUID userId, UUID id, String fieldId, UpdateFieldRequest request) {
-        Template template = getOwned(userId, id);
-        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
-
-        int index = indexOfField(fields, fieldId);
-        fields.set(index, fieldFactory.update(fields.get(index), request));
-
-        return saveFields(template, fields);
-    }
-
-    @Transactional
-    public TemplateResponse deleteField(UUID userId, UUID id, String fieldId) {
-        Template template = getOwned(userId, id);
-        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
-
-        fields.remove(indexOfField(fields, fieldId));
-
-        return saveFields(template, fields);
-    }
-
-    @Transactional
-    public TemplateResponse reorderFields(UUID userId, UUID id, ReorderFieldsRequest request) {
-        Template template = getOwned(userId, id);
-        List<FieldDefinition> fields = template.getStructure().fields();
-        List<String> requested = request.fieldIds();
-
-        Map<String, FieldDefinition> byId = fields.stream()
-                .collect(Collectors.toMap(FieldDefinition::id, Function.identity()));
-
-        boolean exactPermutation = requested.size() == fields.size()
-                && new HashSet<>(requested).size() == requested.size()
-                && byId.keySet().containsAll(requested);
-        if (!exactPermutation) {
-            throw new InvalidTemplateException("fieldIds must list every field exactly once");
-        }
-
-        List<FieldDefinition> ordered = requested.stream().map(byId::get).toList();
-        return saveFields(template, ordered);
-    }
-
-    private TemplateResponse saveFields(Template template, List<FieldDefinition> fields) {
-        TemplateStructure structure = new TemplateStructure(renumber(fields));
-        structureValidator.validate(structure);
-
-        template.replaceStructure(structure);
-        return templateMapper.toResponse(templateRepository.saveAndFlush(template));
-    }
-
-    private List<FieldDefinition> renumber(List<FieldDefinition> fields) {
-        List<FieldDefinition> result = new ArrayList<>(fields.size());
-        for (int i = 0; i < fields.size(); i++) {
-            FieldDefinition f = fields.get(i);
-            result.add(new FieldDefinition(
-                    f.id(), f.name(), f.type(), f.required(), i + 1,
-                    f.placeholder(), f.visible(), f.config()));
-        }
-        return result;
-    }
-
-    private int indexOfField(List<FieldDefinition> fields, String fieldId) {
-        for (int i = 0; i < fields.size(); i++) {
-            if (fields.get(i).id().equals(fieldId)) {
-                return i;
-            }
-        }
-        throw new ResourceNotFoundException("Field not found");
-    }
-
     private Template getOwned(UUID userId, UUID id) {
         return templateRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Template not found"));
     }
 
-    private List<FieldDefinition> buildFields(List<CreateFieldRequest> requests) {
-        if (requests == null) {
-            return List.of();
+    private TemplateStructure buildStructure(List<FieldDefinition> fields) {
+        TemplateStructure structure = new TemplateStructure(
+                fields.stream().map(this::normalize).toList());
+        structureValidator.validate(structure);
+        return structure;
+    }
+
+    /** Trims text. The client owns field and option ids; the validator checks them. */
+    private FieldDefinition normalize(FieldDefinition field) {
+        if (field == null) {
+            return null;
         }
-        Set<String> usedIds = new HashSet<>();
-        List<FieldDefinition> fields = new ArrayList<>();
-        for (CreateFieldRequest request : requests) {
-            FieldDefinition field = fieldFactory.create(request, fields.size() + 1, usedIds);
-            usedIds.add(field.id());
-            fields.add(field);
+        return new FieldDefinition(
+                strip(field.id()),
+                strip(field.name()),
+                field.type(),
+                field.required(),
+                blankToNull(field.placeholder()),
+                field.maxLength(),
+                field.min(),
+                field.max(),
+                field.options() == null ? null : field.options().stream().map(this::normalize).toList()
+        );
+    }
+
+    private SelectOption normalize(SelectOption option) {
+        if (option == null) {
+            return null;
         }
-        return fields;
+        return new SelectOption(strip(option.id()), strip(option.label()));
+    }
+
+    private String strip(String value) {
+        return value == null ? null : value.strip();
     }
 
     private String blankToNull(String value) {
