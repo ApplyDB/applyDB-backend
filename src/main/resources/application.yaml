@@ -29,7 +29,7 @@ spring:
             scope: openid,profile,email
 app:
   security:
-    frontendUrl: ${FRONTEND_URL}
+    frontendUrl: ${FRONTEND_URL:http://localhost:5173}
     jwtSecret: ${JWT_SECRET}
     accessTokenTtl: 15m
     refreshTokenTtl: 7d

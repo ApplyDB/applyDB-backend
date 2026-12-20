@@ -4,9 +4,11 @@ import com.applyDB.common.exception.ResourceNotFoundException;
 import com.applyDB.module.template.dto.CreateFieldRequest;
 import com.applyDB.module.template.dto.CreateTemplateRequest;
 import com.applyDB.module.template.dto.FieldDefinition;
+import com.applyDB.module.template.dto.ReorderFieldsRequest;
 import com.applyDB.module.template.dto.TemplateResponse;
 import com.applyDB.module.template.dto.TemplateStructure;
 import com.applyDB.module.template.dto.TemplateSummaryResponse;
+import com.applyDB.module.template.dto.UpdateFieldRequest;
 import com.applyDB.module.template.dto.UpdateTemplateRequest;
 import com.applyDB.module.template.entity.Template;
 import com.applyDB.module.template.exception.InvalidTemplateException;
@@ -19,8 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -95,6 +100,86 @@ public class TemplateService {
 
         target.markDefault();
         return templateMapper.toResponse(templateRepository.saveAndFlush(target));
+    }
+
+    @Transactional
+    public TemplateResponse addField(UUID userId, UUID id, CreateFieldRequest request) {
+        Template template = getOwned(userId, id);
+        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
+
+        Set<String> usedIds = fields.stream().map(FieldDefinition::id).collect(Collectors.toSet());
+        fields.add(fieldFactory.create(request, fields.size() + 1, usedIds));
+
+        return saveFields(template, fields);
+    }
+
+    @Transactional
+    public TemplateResponse updateField(UUID userId, UUID id, String fieldId, UpdateFieldRequest request) {
+        Template template = getOwned(userId, id);
+        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
+
+        int index = indexOfField(fields, fieldId);
+        fields.set(index, fieldFactory.update(fields.get(index), request));
+
+        return saveFields(template, fields);
+    }
+
+    @Transactional
+    public TemplateResponse deleteField(UUID userId, UUID id, String fieldId) {
+        Template template = getOwned(userId, id);
+        List<FieldDefinition> fields = new ArrayList<>(template.getStructure().fields());
+
+        fields.remove(indexOfField(fields, fieldId));
+
+        return saveFields(template, fields);
+    }
+
+    @Transactional
+    public TemplateResponse reorderFields(UUID userId, UUID id, ReorderFieldsRequest request) {
+        Template template = getOwned(userId, id);
+        List<FieldDefinition> fields = template.getStructure().fields();
+        List<String> requested = request.fieldIds();
+
+        Map<String, FieldDefinition> byId = fields.stream()
+                .collect(Collectors.toMap(FieldDefinition::id, Function.identity()));
+
+        boolean exactPermutation = requested.size() == fields.size()
+                && new HashSet<>(requested).size() == requested.size()
+                && byId.keySet().containsAll(requested);
+        if (!exactPermutation) {
+            throw new InvalidTemplateException("fieldIds must list every field exactly once");
+        }
+
+        List<FieldDefinition> ordered = requested.stream().map(byId::get).toList();
+        return saveFields(template, ordered);
+    }
+
+    private TemplateResponse saveFields(Template template, List<FieldDefinition> fields) {
+        TemplateStructure structure = new TemplateStructure(renumber(fields));
+        structureValidator.validate(structure);
+
+        template.replaceStructure(structure);
+        return templateMapper.toResponse(templateRepository.saveAndFlush(template));
+    }
+
+    private List<FieldDefinition> renumber(List<FieldDefinition> fields) {
+        List<FieldDefinition> result = new ArrayList<>(fields.size());
+        for (int i = 0; i < fields.size(); i++) {
+            FieldDefinition f = fields.get(i);
+            result.add(new FieldDefinition(
+                    f.id(), f.name(), f.type(), f.required(), i + 1,
+                    f.placeholder(), f.visible(), f.config()));
+        }
+        return result;
+    }
+
+    private int indexOfField(List<FieldDefinition> fields, String fieldId) {
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).id().equals(fieldId)) {
+                return i;
+            }
+        }
+        throw new ResourceNotFoundException("Field not found");
     }
 
     private Template getOwned(UUID userId, UUID id) {

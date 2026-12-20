@@ -175,6 +175,8 @@ com.applyDB
     │   ├── service
     │   ├── repository
     │   ├── entity
+    │   ├── mapper
+    │   ├── exception
     │   └── dto
     │
     ├── application
@@ -825,8 +827,8 @@ Never edit a migration after it has been shared. All database schema changes sho
 - [ ] User profile management
 - [ ] Cloudinary integration
 - [ ] Profile picture upload
-- [ ] Template management
-- [ ] Dynamic field management
+- [x] Template management
+- [x] Dynamic field management
 - [ ] Application creation from templates
 - [ ] Independent application schema snapshots
 - [ ] Individual application field customization
@@ -845,7 +847,8 @@ Never edit a migration after it has been shared. All database schema changes sho
 | `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
 | `auth.md` | Auth module endpoints and flows |
 | `user.md` | User module and `UserService` |
-| `exception/README.md` | Error handling conventions |
+| `template.md` | Template module endpoints, rules and limits|
+| `exception/README.md` | Error handling conventions|
 
 ---
 

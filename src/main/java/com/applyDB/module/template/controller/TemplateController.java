@@ -1,9 +1,12 @@
 package com.applyDB.module.template.controller;
 
 import com.applyDB.infrastructure.security.AuthPrincipal;
+import com.applyDB.module.template.dto.CreateFieldRequest;
 import com.applyDB.module.template.dto.CreateTemplateRequest;
+import com.applyDB.module.template.dto.ReorderFieldsRequest;
 import com.applyDB.module.template.dto.TemplateResponse;
 import com.applyDB.module.template.dto.TemplateSummaryResponse;
+import com.applyDB.module.template.dto.UpdateFieldRequest;
 import com.applyDB.module.template.dto.UpdateTemplateRequest;
 import com.applyDB.module.template.service.TemplateService;
 import jakarta.validation.Valid;
@@ -72,5 +75,39 @@ public class TemplateController {
             @AuthenticationPrincipal AuthPrincipal principal,
             @PathVariable UUID id) {
         return templateService.setDefault(principal.id(), id);
+    }
+
+    @PostMapping("/{id}/fields")
+    public ResponseEntity<TemplateResponse> addField(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody CreateFieldRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(templateService.addField(principal.id(), id, request));
+    }
+
+    @PatchMapping("/{id}/fields/{fieldId}")
+    public TemplateResponse updateField(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable String fieldId,
+            @Valid @RequestBody UpdateFieldRequest request) {
+        return templateService.updateField(principal.id(), id, fieldId, request);
+    }
+
+    @DeleteMapping("/{id}/fields/{fieldId}")
+    public TemplateResponse deleteField(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @PathVariable String fieldId) {
+        return templateService.deleteField(principal.id(), id, fieldId);
+    }
+
+    @PutMapping("/{id}/fields/order")
+    public TemplateResponse reorderFields(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReorderFieldsRequest request) {
+        return templateService.reorderFields(principal.id(), id, request);
     }
 }
