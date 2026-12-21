@@ -14,4 +14,6 @@ public interface TemplateRepository extends JpaRepository<Template, UUID> {
     List<Template> findAllByUserIdOrderByDefaultTemplateDescCreatedAtDesc(UUID userId);
 
     Optional<Template> findByUserIdAndDefaultTemplateTrue(UUID userId);
+
+    long countByUserId(UUID userId);
 }
