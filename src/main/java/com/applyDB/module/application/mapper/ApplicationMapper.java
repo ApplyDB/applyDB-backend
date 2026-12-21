@@ -6,6 +6,7 @@ import com.applyDB.module.application.entity.Application;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
+import java.time.Instant;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface ApplicationMapper {
@@ -21,7 +22,7 @@ public interface ApplicationMapper {
         return new ApplicationSchemaResponse(
                 application.getTemplateId(),
                 application.getSchema().templateName(),
-                application.getSchema().capturedAt(),
+                Instant.parse(application.getSchema().capturedAt()),
                 application.getSchema().fields());
     }
 }

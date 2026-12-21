@@ -1,6 +1,7 @@
 package com.applyDB.module.template.service;
 
 import com.applyDB.common.exception.ResourceNotFoundException;
+import com.applyDB.module.template.dto.TemplateSnapshotSource;
 import com.applyDB.module.template.dto.FieldDefinition;
 import com.applyDB.module.template.dto.SaveTemplateRequest;
 import com.applyDB.module.template.dto.SelectOption;
@@ -148,5 +149,20 @@ public class TemplateService {
             return null;
         }
         return value.strip();
+    }
+
+    /** For other modules: the owner's template name and fields, to copy into a snapshot. */
+    @Transactional(readOnly = true)
+    public TemplateSnapshotSource getSnapshotSource(UUID userId, UUID id) {
+        Template template = getOwned(userId, id);
+        return new TemplateSnapshotSource(
+                template.getId(),
+                template.getName(),
+                template.getStructure().fields());
+    }
+
+    /** For other modules: trims and validates field definitions with the template rules. */
+    public List<FieldDefinition> normalizeAndValidateFields(List<FieldDefinition> fields) {
+        return buildStructure(fields).fields();
     }
 }

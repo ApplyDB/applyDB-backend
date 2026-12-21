@@ -211,4 +211,28 @@ public class ApplicationDataValidator {
     private InvalidApplicationException invalid(FieldDefinition field, String problem) {
         return new InvalidApplicationException("Field '" + field.name() + "': " + problem);
     }
+
+    /**
+     * Makes stored data match changed fields without complaining: drops removed fields,
+     * clears stale options and resets values of the wrong type. Required rules are not applied.
+     */
+    public Map<String, Object> reconcile(List<FieldDefinition> fields, Map<String, Object> data) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (FieldDefinition field : fields) {
+            Object value = data.get(field.id());
+            result.put(field.id(), switch (field.type()) {
+                case TEXT, TEXTAREA, DATE, URL -> value instanceof String text ? text : "";
+                case NUMBER -> value instanceof Number number ? number : "";
+                case BOOLEAN -> Boolean.TRUE.equals(value);
+                case SELECT -> value instanceof String id && optionIds(field).contains(id) ? id : "";
+                case MULTI_SELECT -> value instanceof List<?> items
+                        ? items.stream()
+                        .filter(item -> item instanceof String id && optionIds(field).contains(id))
+                        .toList()
+                        : List.of();
+                case FILE -> value instanceof Map<?, ?> ? value : null;
+            });
+        }
+        return result;
+    }
 }

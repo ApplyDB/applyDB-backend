@@ -83,4 +83,21 @@ public class Application {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public void update(String company, String position, LocalDate appliedDate,
+                       ApplicationStatus status, String notes) {
+        this.company = company;
+        this.position = position;
+        this.appliedDate = appliedDate;
+        this.status = status;
+        this.notes = notes;
+    }
+
+    public void replaceSchema(ApplicationSchema schema) {
+        this.schema = schema;
+    }
+
+    public void replaceData(Map<String, Object> data) {
+        this.data = data;
+    }
 }
