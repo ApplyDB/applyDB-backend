@@ -2,6 +2,7 @@ package com.applyDB.module.application.repository;
 
 import com.applyDB.module.application.entity.Application;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,6 +20,7 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
      * Atomically hands out the next per-user index. The row lock is held until the
      * surrounding transaction ends, so concurrent creates for one user are serialized.
      */
+    @Modifying
     @Query(value = """
             INSERT INTO application_counters (user_id, last_index)
             VALUES (:userId, 1)
@@ -27,4 +29,12 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             RETURNING last_index
             """, nativeQuery = true)
     int nextIndex(@Param("userId") UUID userId);
+
+    @Query("""
+            select new com.applyDB.module.application.repository.StatusCount(a.status, count(a))
+            from Application a
+            where a.userId = :userId
+            group by a.status
+            """)
+    List<StatusCount> countGroupedByStatus(@Param("userId") UUID userId);
 }

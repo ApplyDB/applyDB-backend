@@ -14,6 +14,8 @@ import com.applyDB.module.template.service.TemplateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.applyDB.module.application.dto.ApplicationStatus;
+import java.util.EnumMap;
 
 import java.time.Instant;
 import java.util.List;
@@ -66,6 +68,18 @@ public class ApplicationService {
     @Transactional(readOnly = true)
     public ApplicationResponse findById(UUID userId, UUID id) {
         return applicationMapper.toResponse(getOwned(userId, id));
+    }
+
+    /** Number of applications per status. Every status is present, with 0 when there are none. */
+    @Transactional(readOnly = true)
+    public Map<ApplicationStatus, Long> countByStatus(UUID userId) {
+        Map<ApplicationStatus, Long> counts = new EnumMap<>(ApplicationStatus.class);
+        for (ApplicationStatus status : ApplicationStatus.values()) {
+            counts.put(status, 0L);
+        }
+        applicationRepository.countGroupedByStatus(userId)
+                .forEach(row -> counts.put(row.status(), row.count()));
+        return counts;
     }
 
     /** Partial update: a null property in the request means "leave unchanged". */

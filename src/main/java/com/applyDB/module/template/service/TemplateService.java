@@ -165,4 +165,10 @@ public class TemplateService {
     public List<FieldDefinition> normalizeAndValidateFields(List<FieldDefinition> fields) {
         return buildStructure(fields).fields();
     }
+
+    /** For other modules: how many templates the user has (deleted ones are not counted). */
+    @Transactional(readOnly = true)
+    public long count(UUID userId) {
+        return templateRepository.countByUserId(userId);
+    }
 }
