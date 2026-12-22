@@ -50,3 +50,5 @@ app:
     url-ttl: 30m           # how long a signed file link works
     unattached-ttl: 24h    # uploaded but never attached to an application
     cleanup-delay: PT15M   # pause between cleanup runs (ISO format, read by @Scheduled)
+  profile-picture:
+    max-size: 5MB

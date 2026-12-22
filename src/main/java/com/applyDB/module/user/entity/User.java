@@ -58,4 +58,14 @@ public class User {
     public void changePassword(String passwordHash) {
         this.password = passwordHash;
     }
+
+    public void changePicture(String url, String publicId) {
+        this.profilePicture = url;
+        this.profilePicturePublicId = publicId;
+    }
+
+    public void removePicture() {
+        this.profilePicture = null;
+        this.profilePicturePublicId = null;
+    }
 }

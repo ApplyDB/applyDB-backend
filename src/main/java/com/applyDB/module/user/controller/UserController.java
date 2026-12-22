@@ -12,6 +12,12 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.applyDB.module.user.service.ProfilePictureService;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -19,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final ProfilePictureService profilePictureService;
 
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal AuthPrincipal principal) {
@@ -29,5 +36,16 @@ public class UserController {
     public UserResponse updateProfile(@AuthenticationPrincipal AuthPrincipal principal,
                                       @Valid @RequestBody UpdateProfileRequest request) {
         return userService.updateProfile(principal.id(), request);
+    }
+
+    @PutMapping(value = "/me/picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public UserResponse uploadPicture(@AuthenticationPrincipal AuthPrincipal principal,
+                                      @RequestParam("file") MultipartFile file) {
+        return profilePictureService.upload(principal.id(), file);
+    }
+
+    @DeleteMapping("/me/picture")
+    public UserResponse removePicture(@AuthenticationPrincipal AuthPrincipal principal) {
+        return profilePictureService.remove(principal.id());
     }
 }

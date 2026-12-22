@@ -9,6 +9,7 @@ import org.mapstruct.MappingConstants;
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface UserMapper {
 
+    @Mapping(target = "avatarUrl", source = "profilePicture")
     @Mapping(target = "hasPassword", expression = "java(user.getPassword() != null)")
     UserResponse toResponse(User user);
 }
