@@ -145,7 +145,6 @@ The secret never leaves the backend, and `CloudinaryProperties.toString()` leave
 
 ## Not built yet
 
-- Profile pictures (they will reuse `FileStorage`)
 - A way to get a fresh link without reloading an application
 - Per-user storage limits
 - Virus scanning

@@ -56,6 +56,7 @@ Add it to `authorizeHttpRequests` in the API chain of `SecurityConfig`, above `a
 - **Reuse detection:** using an already-rotated token revokes the whole family.
 - **Logout:** revokes the family. Repeating it is safe.
 - A disabled user keeps access until the access token expires, but cannot refresh.
+- **Password change:** revokes all the user's refresh tokens and issues a new one for the current browser.
 
 ## Login flows
 
@@ -117,3 +118,4 @@ Register `{baseUrl}/login/oauth2/code/google` as an authorized redirect URI in G
 - Behind a proxy, set `server.forward-headers-strategy=framework` so the Google redirect URI is correct.
 - Nothing limits guesses of the current password on email or password change.
 - After a password change, other access tokens work for up to 15 minutes.
+- New emails are not verified.
