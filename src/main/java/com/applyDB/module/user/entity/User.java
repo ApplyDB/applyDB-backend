@@ -50,4 +50,12 @@ public class User {
     public void rename(String name) {
         this.name = name;
     }
+
+    public void changeEmail(String email) {
+        this.email = email;
+    }
+
+    public void changePassword(String passwordHash) {
+        this.password = passwordHash;
+    }
 }

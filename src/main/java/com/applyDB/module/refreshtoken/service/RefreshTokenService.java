@@ -71,6 +71,11 @@ public class RefreshTokenService {
                 .build());
     }
 
+    @Transactional
+    public void revokeAll(UUID userId) {
+        repository.revokeAllByUserId(userId, Instant.now());
+    }
+
     private static String generate() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
