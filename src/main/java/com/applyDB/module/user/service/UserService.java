@@ -7,6 +7,7 @@ import com.applyDB.module.user.entity.User;
 import com.applyDB.module.user.exception.EmailAlreadyExistsException;
 import com.applyDB.module.user.mapper.UserMapper;
 import com.applyDB.module.user.repository.UserRepository;
+import com.applyDB.module.user.dto.UpdateProfileRequest;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -65,5 +66,13 @@ public class UserService {
     @Transactional(readOnly = true)
     public boolean isEnabled(UUID userId) {
         return userRepository.findById(userId).map(User::isEnabled).orElse(false);
+    }
+
+    @Transactional
+    public UserResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        user.rename(request.name().strip());
+        return userMapper.toResponse(user);
     }
 }
