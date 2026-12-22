@@ -184,6 +184,8 @@ com.applyDB
     │   ├── service
     │   ├── repository
     │   ├── entity
+    │   ├── mapper
+    │   ├── exception
     │   └── dto
     │
     └── refreshtoken
@@ -212,13 +214,14 @@ The package structure may evolve as the project grows.
 
 ApplyDB uses PostgreSQL as its primary database.
 
-The database design consists of five tables:
+The database design consists of six tables:
 
 1. `users`
 2. `user_oauth_accounts`
 3. `templates`
 4. `job_applications`
 5. `refresh_tokens`
+6. `application_counters`
 
 The design combines relational data with JSONB to support user-defined templates and dynamic application records.
 
@@ -299,7 +302,13 @@ Each record contains its own copy of the field definitions and its submitted val
 | id | Unique application identifier |
 | user_id | Owner of the application |
 | template_id | Original template identifier |
-| schema_snapshot | JSONB copy of the template's field definitions |
+| app_index | Per-user sequence number, shown as `index`; unique with `user_id`, never reused |
+| company | Company name |
+| position | Position title |
+| applied_date | Date of the application |
+| status | `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER` or `REJECTED` |
+| notes | Free-text notes, optional |
+| schema_snapshot | JSONB copy of the template's name and field definitions, with the capture time |
 | data | JSONB containing submitted field values |
 | version | Optimistic locking counter |
 | created_at | Creation timestamp |
@@ -309,10 +318,12 @@ The template must belong to the same user as the application. The database enfor
 
 #### Example Schema Snapshot
 
-When a user creates an application using a template, its field definitions are copied into `schema_snapshot`.
+When a user creates an application using a template, its name and field definitions are copied into `schema_snapshot`. The template's ID stays in the `template_id` column.
 
 ```json
 {
+  "templateName": "Software Engineer",
+  "capturedAt": "2026-12-21T08:38:00.920Z",
   "fields": [
     { "id": "f101", "name": "Company Name", "type": "TEXT", "required": true, "maxLength": 200 },
     { "id": "f102", "name": "Position", "type": "TEXT", "required": true },
@@ -320,6 +331,8 @@ When a user creates an application using a template, its field definitions are c
   ]
 }
 ```
+
+`capturedAt` is an ISO-8601 string, because Hibernate's JSON mapper cannot write `java.time` types.
 
 #### Example Application Data
 
@@ -333,7 +346,7 @@ Actual values are stored separately in the `data` JSONB column.
 }
 ```
 
-The field IDs connect application values to their corresponding field definitions.
+The field IDs connect application values to their corresponding field definitions. Every field of the snapshot always has an entry, with an empty value (`""`, `false`, `[]` or `null`) when nothing was entered.
 
 ### 5. refresh_tokens
 
@@ -394,6 +407,17 @@ Additional rules:
 - Revoke the relevant token family when reuse is detected.
 - Enforce token expiration.
 - Support multiple authenticated sessions for the same user through separate token families.
+
+### 6. application_counters
+
+Hands out the per-user application index (`app_index`).
+
+| Column | Description |
+|---|---|
+| user_id | The user. One row per user |
+| last_index | The last index handed out |
+
+The counter only goes up, so the index of a deleted application is never reused. It is increased with a single atomic statement, so two creates at the same time never get the same number.
 
 ---
 
@@ -541,8 +565,9 @@ Field definitions may also have:
 - `min` and `max` (NUMBER)
 - `options` (SELECT, MULTI_SELECT), a list of `{ "id": "...", "label": "..." }`
 
-Select values are stored as option IDs, not labels. See `template.md` for the rules.
+Select values are stored as option IDs, not labels. See `template.md` for the template rules and `application.md` for how values are validated.
 
+FILE fields can be defined, but until file uploads are built they accept only `null` as a value.
 
 ---
 
@@ -597,6 +622,8 @@ Cloudinary will handle:
 - Resume uploads.
 - Other application-related file attachments.
 
+Cloudinary is not integrated yet. Until it is, FILE fields in applications accept only `null`.
+
 ### Profile Pictures
 
 The `users` table stores:
@@ -612,7 +639,7 @@ Files attached to application records are uploaded to Cloudinary.
 
 The JSONB application data stores file metadata and the Cloudinary reference.
 
-Example:
+Example (planned, not built yet):
 
 ```json
 {
@@ -657,6 +684,7 @@ These rules are fundamental to ApplyDB's data integrity.
 | Add an application field | Only that application receives the new field |
 | Reorder application fields | Only that application's field order changes |
 | Edit an application value | Only that application's value changes |
+| Delete an application | The application is removed permanently; its index is never reused |
 | Update a profile picture | Only the user's profile picture changes |
 | Logout | The relevant refresh token family is revoked |
 
@@ -728,111 +756,3 @@ Add the following environment variables:
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
-```
-
-Never commit credentials or secrets to the repository.
-
-### Run the Application
-
-Linux/macOS:
-
-```bash
-./mvnw spring-boot:run
-```
-
-Windows:
-
-```bash
-mvnw.cmd spring-boot:run
-```
-
----
-
-## Database Migration
-
-ApplyDB uses Flyway to manage database schema changes.
-
-Migration files are maintained in:
-
-```text
-src/main/resources/db/migration/
-```
-
-Current migrations:
-
-```text
-V1__init_schema.sql
-V2__oauth_accounts.sql
-```
-
-Never edit a migration after it has been shared. All database schema changes should be made through new Flyway migrations.
-
----
-
-## Project Status
-
-**Current Stage: Initial Development**
-
-- [x] Project configuration
-- [x] Database schema design
-- [x] Flyway migrations
-- [x] Global error handling
-- [x] User registration
-- [x] User authentication and authorization
-- [x] JWT access token implementation
-- [x] Refresh token rotation and family management
-- [x] Google sign-in (OAuth2)
-- [x] Current user endpoint (`GET /api/v1/users/me`)
-- [ ] User profile management
-- [ ] Cloudinary integration
-- [ ] Profile picture upload
-- [x] Template management
-- [x] Dynamic field management
-- [ ] Application creation from templates
-- [ ] Independent application schema snapshots
-- [ ] Individual application field customization
-- [ ] Dynamic form generation
-- [ ] Application data validation
-- [ ] Application file uploads
-- [ ] API documentation
-- [ ] Unit and integration testing
-
----
-
-## Documentation
-
-| File | Covers |
-|---|---|
-| `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
-| `auth.md` | Auth module endpoints and flows |
-| `user.md` | User module and `UserService` |
-| `template.md` | Template module endpoints, rules and limits|
-| `exception/README.md` | Error handling conventions|
-
----
-
-## Future Improvements
-
-Potential future enhancements include:
-
-- Rate limiting on login and registration.
-- Email verification.
-- Application status tracking.
-- Search, filtering, and sorting.
-- Application deadlines and reminders.
-- Dashboard with application statistics.
-- Export application records.
-- Resume version management.
-- Interview tracking.
-- Integration with external job platforms.
-- Application activity history.
-
----
-
-## License
-
-License information will be added later.
-
----
-
-**ApplyDB — One place to organize every job application.**

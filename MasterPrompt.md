@@ -27,7 +27,8 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 - JJWT 0.13.0 (current parser and builder API, no deprecated methods)
 - Lombok 1.18.48, MapStruct 1.6.3 (Spring component model)
 - springdoc-openapi 3.2.1
-- Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`. Hibernate maps JSON columns with Jackson 3 on its own; no custom format mapper is needed
+- Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`
+- Hibernate maps JSON columns with its own Jackson 2 mapper (`com.fasterxml.jackson.databind`) that has no date/time module. A record stored in a JSONB column must not contain `java.time` types such as `Instant`. Store timestamps inside JSON as ISO-8601 strings and convert them in the mapper
 - Tests: JUnit, Spring Security Test, Testcontainers
 - Config: `ddl-auto=validate`, UUID primary keys with database default `uuidv7()`, `@Version` on `templates` and `job_applications`
 - Frontend: a separate repository, `applyDB-frontend` (React 19, TypeScript, Vite). See section 10
@@ -129,7 +130,7 @@ public List<TemplateResponse> list(@AuthenticationPrincipal AuthPrincipal princi
 - Schema changes only through new Flyway migrations.
 - Use `ddl-auto=validate`. Entities must match the schema.
 - Optimistic locking with `@Version` where the table has a `version` column.
-- Soft delete (`is_deleted`) is hidden with `@SQLRestriction("is_deleted = false")` on the entity, so no query can forget it.
+- Soft delete (`is_deleted`) is hidden with `@SQLRestriction("is_deleted = false")` on the entity, so no query can forget it. Templates are soft-deleted. Applications are deleted permanently.
 - JSONB for template structures, application schema snapshots and application data. Never store file bytes in the database. Files go to Cloudinary and only references are stored.
 
 ## 9. What exists already
@@ -137,10 +138,11 @@ public List<TemplateResponse> list(@AuthenticationPrincipal AuthPrincipal princi
 Built:
 - Global error handling, security config (JWT access tokens, two filter chains), registration, password login, refresh with rotation and reuse detection, logout, Google sign-in, `GET /api/v1/users/me`.
 - Template management: create, list, get, replace (`PUT`), rename (`PATCH`), soft delete, set default. See `template.md`.
+- Application management: create from a template (with a private snapshot of its fields), list, get, partial update (`PATCH`, including the application's own fields), permanent delete, a per-user index that is never reused, and validation of values against the snapshot. FILE fields accept only `null` until Cloudinary exists. See `application.md`.
 
-Not built yet: user profile management, Cloudinary and profile pictures, applications, rate limiting, email verification, cleanup of expired refresh tokens, automated tests.
+Not built yet: user profile management, Cloudinary and profile pictures, application file uploads, dashboard statistics, activity and notifications, rate limiting, email verification, cleanup of expired refresh tokens, automated tests.
 
-Frontend integration: authentication and templates use the backend. Applications, profile, dashboard, activity and notifications still use mocks. Until applications are integrated, creating an application from a backend template does not work in the frontend, because the mock application service reads templates from localStorage.
+Frontend integration: authentication and templates use the backend. Applications, profile, dashboard, activity and notifications still use mocks, because `src/services/api/applicationService.ts` is not written yet. Until it is, creating an application from a backend template does not work in the frontend, because the mock application service reads templates from localStorage. Once applications use the backend, the dashboard, activity and notifications (still mocks) will not match the backend data.
 
 ## 10. The frontend
 
@@ -169,17 +171,18 @@ I keep one markdown file per area. **They are your source of truth for how the e
 | `auth.md` | Auth module |
 | `user.md` | User module and `UserService` |
 | `template.md` | Template module: endpoints, classes, rules, limits |
+| `application.md` | Application module: endpoints, classes, rules, validation, limits |
 | `exception/README.md` | Error handling conventions |
-| `<module>.md` | Any later module (`refreshtoken`, `application`, …) |
+| `<module>.md` | Any later module (`refreshtoken`, …) |
 
 ## 12. What to do at the start of this chat
 
 1. Do **not** write any code yet.
 2. Ask me which feature I want to build.
-3. Once I answer, tell me exactly which of the files above you need to see, and why. Ask for only what that feature needs. For example, a feature that touches users needs `user.md`, and one that touches login needs `SECURITY.md` and `auth.md`. A feature that uses templates needs `template.md`. If the feature has a screen, also ask for the frontend files in section 10.
+3. Once I answer, tell me exactly which of the files above you need to see, and why. Ask for only what that feature needs. For example, a feature that touches users needs `user.md`, and one that touches login needs `SECURITY.md` and `auth.md`. A feature that uses templates needs `template.md`, and one that uses applications needs `application.md`. If the feature has a screen, also ask for the frontend files in section 10.
 4. Wait for me to paste them. If a file does not exist yet, tell me and we will write it first.
 5. Then give the plan (section 1, rule 1), including any differences from the frontend, and wait for my go-ahead.
 
 ## 13. When a module is finished
 
-Write its `<module>.md` in the same shape as `auth.md`, `user.md` and `template.md`: endpoints with status codes, a table of classes, the service methods other modules may call, the rules, what is not built yet. Tell me which of the other docs need updating (`README.md` status checklist, `SECURITY.md` if security changed, and this file's section 9).
+Write its `<module>.md` in the same shape as `auth.md`, `user.md`, `template.md` and `application.md`: endpoints with status codes, a table of classes, the service methods other modules may call, the rules, what is not built yet. Tell me which of the other docs need updating (`README.md` status checklist, `SECURITY.md` if security changed, and this file's section 9).
