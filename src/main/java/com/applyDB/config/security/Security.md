@@ -115,3 +115,5 @@ Register `{baseUrl}/login/oauth2/code/google` as an authorized redirect URI in G
 - Expired refresh tokens are never deleted.
 - A password user cannot add Google later, and a Google user cannot set a password.
 - Behind a proxy, set `server.forward-headers-strategy=framework` so the Google redirect URI is correct.
+- Nothing limits guesses of the current password on email or password change.
+- After a password change, other access tokens work for up to 15 minutes.

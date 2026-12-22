@@ -14,6 +14,8 @@ Package: `com.applyDB.module.auth`
 | POST | `/api/v1/auth/logout` | 204, cookie cleared | none (safe to repeat) |
 | GET | `/oauth2/authorization/google` | redirect to Google | |
 | GET | `/login/oauth2/code/google` | redirect to the frontend | |
+| PUT | `/api/v1/auth/email` | 204 | 400 validation, wrong password or no password, 401, 409 email taken |
+| PUT | `/api/v1/auth/password` | 204 + new refresh cookie | 400 validation, wrong, unchanged or no password, 401 |
 
 The refresh token is never in a response body. It travels only in the `refreshToken` cookie.
 
@@ -64,8 +66,8 @@ The refresh token is never in a response body. It travels only in the `refreshTo
 
 `auth` uses only services of other modules:
 
-- `UserService`: `createUser`, `existsByEmail`, `isEnabled`
-- `RefreshTokenService` (module `refreshtoken`): `issue`, `rotate`, `revoke`
+- `UserService`: `createUser`, `existsByEmail`, `isEnabled`, `findPasswordHash`, `changeEmail`, `changePassword`
+- `RefreshTokenService` (module `refreshtoken`): `issue`, `rotate`, `revoke`, `revokeAll`
 - `JwtService` (`infrastructure.security`): `createAccessToken`
 
 Nothing outside `auth` should use `OAuthAccountRepository`.

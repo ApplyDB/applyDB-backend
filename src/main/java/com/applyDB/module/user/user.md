@@ -6,9 +6,10 @@ Package: `com.applyDB.module.user`
 
 ## Endpoint
 
-| Method | Path | Success | Errors |
-|---|---|---|---|
-| GET | `/api/v1/users/me` | 200, `{id, name, email}` | 401 no or invalid token, 404 user no longer exists |
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/v1/users/me` | none | 200, `{id, name, email, hasPassword}` | 401, 404 |
+| PATCH | `/api/v1/users/me` | `{name}`, up to 100 characters | 200, same as GET | 400, 401, 404 |
 
 ## Classes
 
@@ -21,6 +22,10 @@ Package: `com.applyDB.module.user`
 | `entity/User`, `repository/UserRepository` | Persistence, private to this module |
 | `mapper/UserMapper` | MapStruct, entity to `UserResponse` |
 | `dto/CreateUserRequest`, `dto/UserResponse` | What crosses the module boundary |
+| `updateProfile(userId, UpdateProfileRequest)` | Change the name |
+| `findPasswordHash(userId)` | The hash, empty for Google users. Only for `auth` |
+| `changeEmail(userId, email)` | Trims and lowercases. 409 if taken |
+| `changePassword(userId, passwordHash)` | Saves an already hashed password |
 | `exception/EmailAlreadyExistsException` | 409, extends `ConflictException` |
 
 ## UserService

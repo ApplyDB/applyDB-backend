@@ -832,7 +832,7 @@ Never edit a migration after it has been shared. All database schema changes sho
 - [x] Refresh token rotation and family management
 - [x] Google sign-in (OAuth2)
 - [x] Current user endpoint (`GET /api/v1/users/me`)
-- [ ] User profile management
+- [x] User profile management
 - [x] Cloudinary integration
 - [ ] Profile picture upload
 - [x] Template management
