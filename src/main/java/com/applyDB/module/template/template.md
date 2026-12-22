@@ -80,7 +80,7 @@ Template not found returns 404, never 403, so other users' templates are never c
 | Class | Package | Job |
 |---|---|---|
 | `TemplateController` | `controller` | Thin HTTP layer |
-| `TemplateService` | `service` | All template operations, trims text, builds the structure |
+| `TemplateService` | `service` | All template operations, trims text, builds the structure. Also the methods other modules call |
 | `TemplateStructureValidator` | `service` | Checks the whole structure on every save |
 | `TemplateRepository` | `repository` | Spring Data repository, scoped queries |
 | `Template` | `entity` | Maps `templates`; changes only through its methods |
@@ -89,10 +89,15 @@ Template not found returns 404, never 403, so other users' templates are never c
 | `FieldType`, `SelectOption`, `FieldDefinition`, `TemplateStructure` | `dto` | The JSON stored in `structure` and used in requests and responses |
 | `SaveTemplateRequest`, `UpdateTemplateRequest` | `dto` | Request bodies |
 | `TemplateResponse` | `dto` | Response body |
+| `TemplateSnapshotSource` | `dto` | A template's ID, name and fields, for other modules |
 
 ## Service methods other modules may call
 
-None yet. The application module will need a method that returns a template's fields for copying into a snapshot. It will be added when that module is planned.
+| Method | Use |
+|---|---|
+| `getSnapshotSource(userId, id)` | Returns a `TemplateSnapshotSource` (ID, name, fields) for copying into an application snapshot. 404 if the template is missing, deleted or not the user's |
+| `normalizeAndValidateFields(fields)` | Trims and validates a list of field definitions with the template rules, and returns the normalized list. Throws `InvalidTemplateException` (400) when invalid. The application module uses it when a user customizes an application's fields |
+| `count(userId)` | Number of the user's templates. Deleted templates are not counted. Used by the dashboard |
 
 ## Data model
 
@@ -145,8 +150,7 @@ Application data stores option IDs, not labels, so renaming an option never brea
 
 ## Not built yet
 
-- A method for the application module to read a template's fields.
-- Unique template names (would need a new Flyway migration).
-- Automatic default for a user's first template, and a starter template at registration.
-- Restoring a deleted template.
-- Automated tests.
+- Unique template names (would need a new Flyway migration)
+- Automatic default for a user's first template, and a starter template at registration
+- Restoring a deleted template
+- Automated tests

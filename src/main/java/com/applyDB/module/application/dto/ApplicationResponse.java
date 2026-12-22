@@ -20,4 +20,9 @@ public record ApplicationResponse(
         Instant createdAt,
         Instant updatedAt
 ) {
+
+    public ApplicationResponse withData(Map<String, Object> newData) {
+        return new ApplicationResponse(id, ownerId, index, company, position, appliedDate,
+                status, notes, schema, newData, createdAt, updatedAt);
+    }
 }

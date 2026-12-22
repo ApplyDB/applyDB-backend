@@ -68,6 +68,7 @@ Features include:
 - Add or remove fields from individual records.
 - Rename individual application fields.
 - Maintain independent data for every application.
+- Attach files such as resumes to application fields.
 
 ### 4. Independent Application Structure
 
@@ -96,8 +97,13 @@ After creation:
 - Store template definitions using PostgreSQL JSONB.
 - Store individual application field definitions using JSONB.
 - Store submitted application values using JSONB.
-- Support optional file fields such as resumes.
+- Support file fields such as resumes, stored privately in Cloudinary.
 - Avoid database schema changes when users add or remove custom fields.
+
+### 7. Dashboard
+
+- Totals for applications and templates.
+- Applications per status, with in-progress and offer counts.
 
 ---
 
@@ -118,7 +124,7 @@ After creation:
 | JJWT | JWT-based authentication |
 | SpringDoc OpenAPI | API documentation |
 | Spring Boot Actuator | Application monitoring |
-| Cloudinary | Profile pictures and file storage |
+| Cloudinary (`cloudinary-http5`) | Private file storage |
 
 ---
 
@@ -128,27 +134,21 @@ ApplyDB follows a **Modular Monolith Architecture** with feature-based package o
 
 Each business module owns its related business logic and persistence operations.
 
-### Proposed Package Structure
+### Package Structure
 
 ```text
 com.applyDB
 │
 ├── common
-│   ├── exception
-│   ├── response
-│   ├── constant
-│   └── util
+│   └── exception
 │
 ├── config
-│   ├── security
-│   └── application
+│   └── security
 │
 ├── infrastructure
-│   ├── persistence
 │   ├── security
-│   ├── storage
-│   │   └── cloudinary
-│   └── email
+│   └── storage
+│       └── cloudinary
 │
 └── module
     │
@@ -184,6 +184,21 @@ com.applyDB
     │   ├── service
     │   ├── repository
     │   ├── entity
+    │   ├── mapper
+    │   ├── exception
+    │   └── dto
+    │
+    ├── file
+    │   ├── controller
+    │   ├── service
+    │   ├── repository
+    │   ├── entity
+    │   ├── exception
+    │   └── dto
+    │
+    ├── dashboard
+    │   ├── controller
+    │   ├── service
     │   └── dto
     │
     └── refreshtoken
@@ -204,7 +219,8 @@ The package structure may evolve as the project grows.
 - Modules talk to each other only through their services, and pass DTOs, never entities.
 - Use module-facing services or interfaces for communication between modules.
 - Keep shared utilities and configurations in appropriate shared packages.
-- Keep Cloudinary integration behind a storage abstraction.
+- Keep Cloudinary behind the `FileStorage` interface in `infrastructure/storage`. Only `CloudinaryFileStorage` knows Cloudinary.
+- A module that only combines data from others (`dashboard`) has no entities or repositories of its own.
 
 ---
 
@@ -212,13 +228,15 @@ The package structure may evolve as the project grows.
 
 ApplyDB uses PostgreSQL as its primary database.
 
-The database design consists of five tables:
+The database design consists of seven tables:
 
 1. `users`
 2. `user_oauth_accounts`
 3. `templates`
 4. `job_applications`
 5. `refresh_tokens`
+6. `application_counters`
+7. `stored_files`
 
 The design combines relational data with JSONB to support user-defined templates and dynamic application records.
 
@@ -238,9 +256,7 @@ Stores user account and profile information.
 | created_at | Account creation timestamp |
 | updated_at | Last update timestamp |
 
-Profile pictures are optional.
-
-The `profile_picture_public_id` is stored so the application can identify and manage the corresponding Cloudinary asset.
+Profile pictures are optional. The two profile picture columns exist but are not used yet.
 
 ### 2. user_oauth_accounts
 
@@ -299,7 +315,13 @@ Each record contains its own copy of the field definitions and its submitted val
 | id | Unique application identifier |
 | user_id | Owner of the application |
 | template_id | Original template identifier |
-| schema_snapshot | JSONB copy of the template's field definitions |
+| app_index | Per-user sequence number, shown as `index`; unique with `user_id`, never reused |
+| company | Company name |
+| position | Position title |
+| applied_date | Date of the application |
+| status | `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER` or `REJECTED` |
+| notes | Free-text notes, optional |
+| schema_snapshot | JSONB copy of the template's name and field definitions, with the capture time |
 | data | JSONB containing submitted field values |
 | version | Optimistic locking counter |
 | created_at | Creation timestamp |
@@ -309,17 +331,22 @@ The template must belong to the same user as the application. The database enfor
 
 #### Example Schema Snapshot
 
-When a user creates an application using a template, its field definitions are copied into `schema_snapshot`.
+When a user creates an application using a template, its name and field definitions are copied into `schema_snapshot`. The template's ID stays in the `template_id` column.
 
 ```json
 {
+  "templateName": "Software Engineer",
+  "capturedAt": "2026-12-21T08:38:00.920Z",
   "fields": [
     { "id": "f101", "name": "Company Name", "type": "TEXT", "required": true, "maxLength": 200 },
     { "id": "f102", "name": "Position", "type": "TEXT", "required": true },
-    { "id": "f103", "name": "Salary", "type": "NUMBER", "required": false, "min": 0 }
+    { "id": "f103", "name": "Salary", "type": "NUMBER", "required": false, "min": 0 },
+    { "id": "f104", "name": "Resume", "type": "FILE", "required": false }
   ]
 }
 ```
+
+`capturedAt` is an ISO-8601 string, because Hibernate's JSON mapper cannot write `java.time` types.
 
 #### Example Application Data
 
@@ -329,11 +356,17 @@ Actual values are stored separately in the `data` JSONB column.
 {
   "f101": "Google",
   "f102": "Software Engineer",
-  "f103": 80000
+  "f103": 80000,
+  "f104": {
+    "id": "0192f0d4-...",
+    "name": "resume.pdf",
+    "size": 48213,
+    "mimeType": "application/pdf"
+  }
 }
 ```
 
-The field IDs connect application values to their corresponding field definitions.
+The field IDs connect application values to their corresponding field definitions. Every field of the snapshot always has an entry, with an empty value (`""`, `false`, `[]` or `null`) when nothing was entered. A file value holds only the file's ID and description. The download link is added when the application is returned.
 
 ### 5. refresh_tokens
 
@@ -394,6 +427,33 @@ Additional rules:
 - Revoke the relevant token family when reuse is detected.
 - Enforce token expiration.
 - Support multiple authenticated sessions for the same user through separate token families.
+
+### 6. application_counters
+
+Hands out the per-user application index (`app_index`).
+
+| Column | Description |
+|---|---|
+| user_id | The user. One row per user |
+| last_index | The last index handed out |
+
+The counter only goes up, so the index of a deleted application is never reused. It is increased with a single atomic statement, so two creates at the same time never get the same number.
+
+### 7. stored_files
+
+One row per uploaded file. The bytes are in Cloudinary.
+
+| Column | Description |
+|---|---|
+| id | Unique file identifier |
+| user_id | Owner of the file |
+| application_id | The application the file is attached to. Null while unattached |
+| storage_key | Where the file is stored. Unique, never sent to the client |
+| original_name | The name the user uploaded |
+| mime_type | The type derived from the extension |
+| size_bytes | The size in bytes |
+| status | `PENDING` (uploaded, not attached), `ATTACHED` or `DELETING` |
+| created_at | Upload timestamp |
 
 ---
 
@@ -510,9 +570,9 @@ The main workflow of ApplyDB is:
 4. The user selects a template to create a job application.
 5. ApplyDB copies the template's field definitions into the application's `schema_snapshot`.
 6. ApplyDB generates a dynamic form using those field definitions.
-7. The user enters the application information.
+7. The user enters the application information. A file is uploaded as soon as it is chosen.
 8. The backend validates the submitted values.
-9. The application schema snapshot and submitted values are saved in PostgreSQL.
+9. The application schema snapshot and submitted values are saved in PostgreSQL, and the chosen files are attached to the application.
 10. The user can later edit the application independently of its original template.
 
 ---
@@ -541,8 +601,7 @@ Field definitions may also have:
 - `min` and `max` (NUMBER)
 - `options` (SELECT, MULTI_SELECT), a list of `{ "id": "...", "label": "..." }`
 
-Select values are stored as option IDs, not labels. See `template.md` for the rules.
-
+Select values are stored as option IDs, not labels. See `template.md` for the template rules and `application.md` for how values are validated.
 
 ---
 
@@ -589,53 +648,36 @@ See `SECURITY.md` for the full flow and configuration.
 
 ## File and Image Storage
 
-ApplyDB uses **Cloudinary** for external file and image storage.
-
-Cloudinary will handle:
-
-- User profile pictures.
-- Resume uploads.
-- Other application-related file attachments.
-
-### Profile Pictures
-
-The `users` table stores:
-
-- `profile_picture`: Cloudinary secure URL.
-- `profile_picture_public_id`: Cloudinary public ID.
-
-The public ID allows the application to update or delete the corresponding image.
+ApplyDB uses **Cloudinary** for external file storage. Only application files are built so far. Profile pictures will use the same storage code later.
 
 ### Application File Attachments
 
-Files attached to application records are uploaded to Cloudinary.
+Files are private. They are uploaded to Cloudinary as `raw` assets with the `authenticated` delivery type, so there is no public URL.
 
-The JSONB application data stores file metadata and the Cloudinary reference.
+How a file travels:
 
-Example:
+1. The browser uploads the file with `POST /api/v1/files`. The backend checks the type, the content and the size, stores the bytes in Cloudinary, and saves one row in `stored_files`.
+2. The form saves the application with the file's ID as the field value.
+3. The backend attaches the file to the application. Files that are replaced, removed or belong to a deleted application are marked for deletion.
+4. A scheduled job removes those files, and uploads that were never attached, from Cloudinary.
+5. Whenever an application is returned, the backend adds a freshly signed download link to each file. The link works for 30 minutes and is never stored.
 
-```json
-{
-  "f104": {
-    "fileName": "software-engineer-resume.pdf",
-    "secureUrl": "https://res.cloudinary.com/example/...",
-    "publicId": "applydb/resumes/user123/resume-v1",
-    "resourceType": "raw",
-    "format": "pdf"
-  }
-}
-```
+Allowed types are PDF, DOC, DOCX, TXT, PNG, JPG, JPEG and WEBP, up to 5 MB. See `file.md` for the details.
 
-Actual file contents are not stored in PostgreSQL.
+The application's JSONB keeps only `{ id, name, size, mimeType }` for a file.
+
+### Profile Pictures
+
+The `users` table has two columns for them (`profile_picture`, `profile_picture_public_id`). Uploading and showing profile pictures is not built yet.
 
 ### Storage Rules
 
-- Use Cloudinary for both profile pictures and application attachments.
-- Store Cloudinary references in PostgreSQL.
-- Never store file bytes inside JSONB.
+- Store only Cloudinary references in PostgreSQL, and only in `stored_files`.
+- Never store file bytes in the database or inside JSONB.
+- Never expose a public Cloudinary URL or a storage key. Access is through signed, expiring links created by the backend.
+- Validate file types, content and sizes on the backend.
 - Keep uploaded files associated with the appropriate user and application.
-- Delete or replace Cloudinary assets when users explicitly remove or replace them.
-- Validate uploaded file types and sizes on the backend.
+- Delete Cloudinary assets when users remove or replace them, or delete the application.
 - Keep Cloudinary credentials in environment variables or secure application configuration.
 
 ---
@@ -653,10 +695,12 @@ These rules are fundamental to ApplyDB's data integrity.
 | Reorder template fields | Existing applications retain their original order |
 | Delete a template | Existing applications remain accessible |
 | Rename an application field | Only that application changes |
-| Delete an application field | Only that application's field and value are removed |
+| Delete an application field | Only that application's field and value are removed. A file in that field is deleted |
 | Add an application field | Only that application receives the new field |
 | Reorder application fields | Only that application's field order changes |
 | Edit an application value | Only that application's value changes |
+| Replace or remove an attached file | The old file is deleted from storage |
+| Delete an application | The application is removed permanently, its files are deleted, and its index is never reused |
 | Update a profile picture | Only the user's profile picture changes |
 | Logout | The relevant refresh token family is revoked |
 
@@ -666,8 +710,9 @@ These rules are fundamental to ApplyDB's data integrity.
 - Required fields must contain valid values.
 - Field values must match their declared types.
 - SELECT and MULTI_SELECT values must be IDs of configured options.
+- FILE values must be IDs of files the user uploaded and that no other application uses.
 - Field IDs must be unique within their respective schemas.
-- Users must only access their own templates and application records.
+- Users must only access their own templates, application records and files.
 - The backend must derive the authenticated user's ID from the Spring Security principal rather than trusting a frontend-supplied `user_id`.
 
 ---
@@ -732,6 +777,8 @@ CLOUDINARY_API_SECRET=your_api_secret
 
 Never commit credentials or secrets to the repository.
 
+File limits, link lifetime and cleanup timing are in `application.yml` under `app.files` and `spring.servlet.multipart`. See `file.md`.
+
 ### Run the Application
 
 Linux/macOS:
@@ -763,6 +810,8 @@ Current migrations:
 ```text
 V1__init_schema.sql
 V2__oauth_accounts.sql
+V3__application_columns.sql
+V4__stored_files.sql
 ```
 
 Never edit a migration after it has been shared. All database schema changes should be made through new Flyway migrations.
@@ -784,16 +833,18 @@ Never edit a migration after it has been shared. All database schema changes sho
 - [x] Google sign-in (OAuth2)
 - [x] Current user endpoint (`GET /api/v1/users/me`)
 - [ ] User profile management
-- [ ] Cloudinary integration
+- [x] Cloudinary integration
 - [ ] Profile picture upload
 - [x] Template management
 - [x] Dynamic field management
-- [ ] Application creation from templates
-- [ ] Independent application schema snapshots
-- [ ] Individual application field customization
-- [ ] Dynamic form generation
-- [ ] Application data validation
-- [ ] Application file uploads
+- [x] Application creation from templates
+- [x] Independent application schema snapshots
+- [x] Individual application field customization
+- [x] Dynamic form generation
+- [x] Application data validation
+- [x] Application file uploads
+- [x] Dashboard statistics
+- [x] Frontend integration of authentication, templates, applications, dashboard and files
 - [ ] API documentation
 - [ ] Unit and integration testing
 
@@ -806,8 +857,11 @@ Never edit a migration after it has been shared. All database schema changes sho
 | `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
 | `auth.md` | Auth module endpoints and flows |
 | `user.md` | User module and `UserService` |
-| `template.md` | Template module endpoints, rules and limits|
-| `exception/README.md` | Error handling conventions|
+| `template.md` | Template module endpoints, rules and limits |
+| `application.md` | Application module endpoints, rules, validation and limits |
+| `file.md` | File module, Cloudinary storage, links and cleanup |
+| `dashboard.md` | Dashboard statistics |
+| `exception/README.md` | Error handling conventions |
 
 ---
 
@@ -815,17 +869,17 @@ Never edit a migration after it has been shared. All database schema changes sho
 
 Potential future enhancements include:
 
+- User profile management and profile pictures.
 - Rate limiting on login and registration.
 - Email verification.
-- Application status tracking.
-- Search, filtering, and sorting.
+- Server-side search, filtering, sorting and paging of applications.
 - Application deadlines and reminders.
-- Dashboard with application statistics.
 - Export application records.
 - Resume version management.
 - Interview tracking.
 - Integration with external job platforms.
 - Application activity history.
+- Automated tests.
 
 ---
 

@@ -1,6 +1,6 @@
 # Application module
 
-Job application records. An application is created from a template. The template's name and fields are copied into the application's own `schema_snapshot`, so later template changes never touch it, and each application can be customized on its own.
+Job application records. An application is created from a template. The template's name and fields are copied into the application's own `schema_snapshot`, so later template changes never touch it, and each application can be customized on its own. File values point to files owned by the file module.
 
 Package: `com.applyDB.module.application`
 
@@ -18,7 +18,7 @@ All endpoints need `Authorization: Bearer <access-token>`. The user ID comes fro
 | PATCH | `/api/v1/applications/{id}` | Change core fields, values and/or the application's own fields | 200 |
 | DELETE | `/api/v1/applications/{id}` | Delete permanently | 204 |
 
-The list returns every application with its snapshot and data. Searching, filtering, sorting and paging are done by the frontend.
+The list returns every application with its snapshot, data and file links. Searching, filtering, sorting and paging are done by the frontend.
 
 ### Create request (POST)
 
@@ -34,12 +34,14 @@ The list returns every application with its snapshot and data. Searching, filter
     "fld_contact": "Sara",
     "fld_salary": 80000,
     "fld_stage": "opt_1",
-    "fld_cv": null
+    "fld_cv": { "id": "0192f0d4-..." }
   }
 }
 ```
 
 `templateId`, `company`, `position` and `appliedDate` are required. `status` defaults to `Applied`, `notes` is optional and `data` defaults to `{}`.
+
+A FILE value is `{ "id": "<file id>" }` (the ID returned by `POST /api/v1/files`) or `null`. Only the ID is used. If the client sends more properties (name, size, a link), they are ignored.
 
 ### Update request (PATCH)
 
@@ -90,7 +92,13 @@ Every property is optional. A missing property means "leave unchanged".
     "fld_contact": "Sara",
     "fld_salary": 80000,
     "fld_stage": "opt_1",
-    "fld_cv": null
+    "fld_cv": {
+      "id": "0192f0d4-...",
+      "name": "resume.pdf",
+      "size": 48213,
+      "mimeType": "application/pdf",
+      "url": "https://api.cloudinary.com/v1_1/<cloud>/raw/download?..."
+    }
   },
   "createdAt": "2026-12-21T08:38:00.930Z",
   "updatedAt": "2026-12-21T08:38:00.930Z"
@@ -99,11 +107,13 @@ Every property is optional. A missing property means "leave unchanged".
 
 `notes` is `""` when empty. `status` uses the labels `Applied`, `Assessment`, `Interview`, `Offer`, `Rejected`. `data` always holds every field ID of the snapshot.
 
+A FILE value is a full file object with a fresh signed `url` (valid for 30 minutes), or `null` when empty. The link is created on every response and never stored.
+
 ### Errors
 
 | Status | When |
 |---|---|
-| 400 | Validation failure, invalid data, invalid fields, blank company or position, unknown status |
+| 400 | Validation failure, invalid data, invalid fields, blank company or position, unknown status, a file that is missing or unavailable |
 | 401 | Missing or invalid access token |
 | 404 | Application not found, **including another user's application**. Also on create when the template is missing, deleted or not the user's |
 | 409 | Concurrent write (`@Version`) |
@@ -115,27 +125,34 @@ Application not found returns 404, never 403, so other users' applications are n
 | Class | Package | Job |
 |---|---|---|
 | `ApplicationController` | `controller` | Thin HTTP layer |
-| `ApplicationService` | `service` | Create, list, get, update and delete. Copies the snapshot, takes the next index |
-| `ApplicationDataValidator` | `service` | `validate` checks submitted values against the fields. `reconcile` adjusts stored values to changed fields |
-| `ApplicationRepository` | `repository` | Spring Data repository, scoped queries, and the native query that hands out the next index |
+| `ApplicationService` | `service` | Create, list, get, update, delete, counts. Copies the snapshot, takes the next index, keeps attached files in sync, adds file links to responses |
+| `ApplicationDataValidator` | `service` | `validate` checks submitted values against the fields. `reconcile` adjusts stored values to changed fields. `referencedFileIds` lists the files that values point to |
+| `ApplicationRepository` | `repository` | Spring Data repository, scoped queries, the native query that hands out the next index, and the grouped count query |
+| `StatusCount` | `repository` | One row of the grouped count query |
 | `Application` | `entity` | Maps `job_applications`; changes only through its methods |
 | `ApplicationMapper` | `mapper` | MapStruct, entity to `ApplicationResponse` (also joins `template_id` with the snapshot) |
 | `InvalidApplicationException` | `exception` | 400 for invalid applications and data |
 | `ApplicationStatus` | `dto` | Enum. Stored as `APPLIED`, sent as `Applied` |
 | `ApplicationSchema` | `dto` | The JSON stored in `schema_snapshot` |
 | `CreateApplicationRequest`, `UpdateApplicationRequest` | `dto` | Request bodies |
-| `ApplicationResponse`, `ApplicationSchemaResponse` | `dto` | Response bodies |
+| `ApplicationResponse`, `ApplicationSchemaResponse` | `dto` | Response bodies. `ApplicationResponse.withData` returns a copy with other data |
 
 ## Service methods other modules may call
 
-None yet. The dashboard will need counts by status, and it will be added when that feature is planned.
+| Method | Use |
+|---|---|
+| `countByStatus(userId)` | Number of applications per status, with 0 for empty ones. Used by the dashboard |
 
-The module itself calls two `TemplateService` methods:
+The module itself calls these methods of other modules:
 
 | Method | Used for |
 |---|---|
-| `getSnapshotSource(userId, templateId)` | Returns the owner's template name and fields. 404 if missing, deleted or not theirs |
-| `normalizeAndValidateFields(fields)` | Trims and validates field definitions with the template rules, when an application's own fields are replaced |
+| `TemplateService.getSnapshotSource(userId, templateId)` | The owner's template name and fields. 404 if missing, deleted or not theirs |
+| `TemplateService.normalizeAndValidateFields(fields)` | Trims and validates field definitions with the template rules, when an application's own fields are replaced |
+| `FileService.findUsable(userId, fileId, applicationId)` | Checks a submitted file |
+| `FileService.syncAttachments(userId, applicationId, ids)` | Attaches files and releases removed ones |
+| `FileService.releaseAll(applicationId)` | Releases all files when the application is deleted |
+| `FileService.getResponses(userId, ids)` | Fresh signed links for the files in a response |
 
 ## Data model
 
@@ -150,7 +167,7 @@ Table `job_applications` (see `V1__init_schema.sql` and `V3__application_columns
 | `notes` | Up to 5000 characters. Blank is stored as null |
 | `template_id` | The template the application came from. A composite foreign key makes sure the template belongs to the same user |
 | `schema_snapshot` | JSONB: `{ "templateName": "...", "capturedAt": "<ISO-8601 string>", "fields": [ ...FieldDefinition ] }` |
-| `data` | JSONB object keyed by field ID |
+| `data` | JSONB object keyed by field ID. A FILE value is stored as `{ "id", "name", "size", "mimeType" }`, with no link and no bytes |
 | `version` | Optimistic locking counter |
 
 Table `application_counters` holds one row per user with `last_index`. It is increased with an atomic `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`. The row lock lasts until the transaction ends, so concurrent creates for one user are serialized.
@@ -163,10 +180,12 @@ Table `application_counters` holds one row per user with `last_index`. It is inc
 - **Every lookup uses `id` and `userId` together.**
 - **The index is handed out after validation.** A rejected create rolls back, so no index is used up. A deleted application's index is never reused.
 - **`PATCH` fields:** the new list is trimmed and validated with the template rules (unique IDs and names, options, limits). The snapshot's `templateName` and `capturedAt` never change.
-- **`PATCH` with `fields` only:** existing values are reconciled without errors. Values of removed fields are dropped, stale option IDs are cleared, and values of the wrong type are reset. This is the same logic as `reconcileData` in the frontend. A new required field can be saved while it is still empty.
-- **Delete is permanent.** There is no `is_deleted` column.
+- **`PATCH` with `fields` only:** existing values are reconciled without errors. Values of removed fields are dropped, stale option IDs are cleared, and values of the wrong type are reset. This is the same logic as `reconcileData` in the frontend. A new required field can be saved while it is still empty. A stored file value is kept as long as its field is still a FILE field.
+- **Delete is permanent.** There is no `is_deleted` column. The application's files are marked for deletion, and the cleanup job removes them from storage.
 - **`@Version`** guards concurrent writes. Clients do not send a version.
 - **Text is trimmed:** company, position, notes, and text, URL, date and select values.
+- **Files follow the values.** Whenever `data` or `fields` change, the module tells the file module which files the application now uses. New files become attached, and files that are no longer used are released. A file belongs to one application. Status-only or core-field changes do not touch files.
+- **File values are never trusted.** Only the file ID is read from the request. The name, size and type come from the file module's own record.
 
 ### Validation of `data`
 
@@ -181,13 +200,12 @@ Every field of the snapshot is checked, and missing ones are filled with their e
 | BOOLEAN | `true` or `false`. A required BOOLEAN must be `true` | `false` |
 | SELECT | An option ID of the field | `""` |
 | MULTI_SELECT | A list of option IDs of the field. Duplicates are removed | `[]` |
-| FILE | Only `null` for now | `null` |
+| FILE | `{ "id": "<file id>" }` of a file the user uploaded that is not attached elsewhere, or already attached to this application | `null` |
 
 Other rules:
 
-- Required fields must not be empty.
+- Required fields must not be empty, including required FILE fields.
 - A field ID in `data` that is not in the snapshot is rejected.
-- A required FILE field is not enforced yet, because it could never be satisfied. It will be when uploads exist.
 
 ### Limits
 
@@ -196,20 +214,20 @@ Other rules:
 | Company, position | 200 characters, not blank |
 | Notes | 5000 characters |
 | Fields per application | 50 (template rule) |
+| Files | See `file.md` |
 | Other field limits | As in `template.md` |
 
 ## Frontend notes
 
-- The frontend sends `PATCH` for every kind of change: a status change sends only `status`, the value form sends the core fields and `data`, and the Customize screen sends only `fields`.
+- The service is `src/services/api/applicationService.ts`. It sends `PATCH` for every kind of change: a status change sends only `status`, the value form sends the core fields and `data`, and the Customize screen sends only `fields`.
 - The frontend validates too, but the backend is the authority.
 - The `index` in the response is what `appCode(index)` shows.
-- Dashboard numbers, activity and notifications still come from the frontend mock, so they will not match backend data until those features are built.
-- The frontend service `src/services/api/applicationService.ts` is not written yet.
+- A file is uploaded when it is picked (see `file.md`). The form holds the returned file object, and saving sends it as the FILE value.
+- The links in a response work for 30 minutes. Reloading or refetching the application gives new ones.
 
 ## Not built yet
 
-- File uploads for FILE fields (needs the Cloudinary step)
 - Server-side search, filtering, sorting and paging
-- Dashboard statistics, activity history and notifications
-- A delete that also removes uploaded files
+- Activity history
+- A way to refresh file links without refetching the application
 - Automated tests

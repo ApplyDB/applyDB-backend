@@ -20,7 +20,6 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
      * Atomically hands out the next per-user index. The row lock is held until the
      * surrounding transaction ends, so concurrent creates for one user are serialized.
      */
-    @Modifying
     @Query(value = """
             INSERT INTO application_counters (user_id, last_index)
             VALUES (:userId, 1)

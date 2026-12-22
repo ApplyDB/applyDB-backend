@@ -1,8 +1,12 @@
 package com.applyDB.module.application.service;
 
 import com.applyDB.module.application.exception.InvalidApplicationException;
+import com.applyDB.module.file.dto.FileInfo;
+import com.applyDB.module.file.service.FileService;
 import com.applyDB.module.template.dto.FieldDefinition;
+import com.applyDB.module.template.dto.FieldType;
 import com.applyDB.module.template.dto.SelectOption;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -15,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -23,6 +28,7 @@ import java.util.stream.Collectors;
  * them normalized: every field id present, with the same empty values the frontend uses.
  */
 @Component
+@RequiredArgsConstructor
 public class ApplicationDataValidator {
 
     private static final int DEFAULT_TEXT_LIMIT = 10_000;
@@ -31,7 +37,11 @@ public class ApplicationDataValidator {
     private static final Pattern URL_PATTERN =
             Pattern.compile("^https?://[^\\s.]+\\.\\S+$", Pattern.CASE_INSENSITIVE);
 
-    public Map<String, Object> validate(List<FieldDefinition> fields, Map<String, Object> data) {
+    private final FileService fileService;
+
+    /** applicationId is null while the application is being created. */
+    public Map<String, Object> validate(UUID userId, UUID applicationId,
+                                        List<FieldDefinition> fields, Map<String, Object> data) {
         Set<String> knownIds = new HashSet<>();
         fields.forEach(field -> knownIds.add(field.id()));
         for (String key : data.keySet()) {
@@ -43,12 +53,62 @@ public class ApplicationDataValidator {
 
         Map<String, Object> result = new LinkedHashMap<>();
         for (FieldDefinition field : fields) {
-            result.put(field.id(), normalize(field, data.get(field.id())));
+            result.put(field.id(), normalize(userId, applicationId, field, data.get(field.id())));
         }
         return result;
     }
 
-    private Object normalize(FieldDefinition field, Object raw) {
+    /**
+     * Makes stored data match changed fields without complaining: drops removed fields,
+     * clears stale options and resets values of the wrong type. Required rules are not applied.
+     */
+    public Map<String, Object> reconcile(List<FieldDefinition> fields, Map<String, Object> data) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (FieldDefinition field : fields) {
+            Object value = data.get(field.id());
+            result.put(field.id(), switch (field.type()) {
+                case TEXT, TEXTAREA, DATE, URL -> value instanceof String text ? text : "";
+                case NUMBER -> value instanceof Number number ? number : "";
+                case BOOLEAN -> Boolean.TRUE.equals(value);
+                case SELECT -> value instanceof String id && optionIds(field).contains(id) ? id : "";
+                case MULTI_SELECT -> value instanceof List<?> items
+                        ? items.stream()
+                        .filter(item -> item instanceof String id && optionIds(field).contains(id))
+                        .toList()
+                        : List.of();
+                case FILE -> value instanceof Map<?, ?> ? value : null;
+            });
+        }
+        return result;
+    }
+
+    /** The ids of the files that these values point to. */
+    public Set<UUID> referencedFileIds(List<FieldDefinition> fields, Map<String, Object> data) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (FieldDefinition field : fields) {
+            if (field.type() == FieldType.FILE) {
+                UUID id = fileIdOf(data.get(field.id()));
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /** The file id inside a stored or submitted FILE value, or null. */
+    public static UUID fileIdOf(Object value) {
+        if (value instanceof Map<?, ?> map && map.get("id") instanceof String text) {
+            try {
+                return UUID.fromString(text);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private Object normalize(UUID userId, UUID applicationId, FieldDefinition field, Object raw) {
         return switch (field.type()) {
             case TEXT, TEXTAREA -> text(field, raw);
             case URL -> url(field, raw);
@@ -57,7 +117,7 @@ public class ApplicationDataValidator {
             case BOOLEAN -> bool(field, raw);
             case SELECT -> select(field, raw);
             case MULTI_SELECT -> multiSelect(field, raw);
-            case FILE -> file(field, raw);
+            case FILE -> file(userId, applicationId, field, raw);
         };
     }
 
@@ -174,14 +234,27 @@ public class ApplicationDataValidator {
     }
 
     /**
-     * Uploads wait for the Cloudinary step, so only null is accepted. A required FILE field
-     * is not enforced yet, or applications from such a template could never be created.
+     * Only the file id is taken from the request. The name, size and type come from our own
+     * record of the upload, so a client cannot claim different ones.
      */
-    private Object file(FieldDefinition field, Object raw) {
-        if (raw != null) {
-            throw invalid(field, "file uploads are not available yet");
+    private Object file(UUID userId, UUID applicationId, FieldDefinition field, Object raw) {
+        if (raw == null) {
+            requireFilled(field);
+            return null;
         }
-        return null;
+        UUID fileId = fileIdOf(raw);
+        if (fileId == null) {
+            throw invalid(field, "must be an uploaded file");
+        }
+        FileInfo info = fileService.findUsable(userId, fileId, applicationId)
+                .orElseThrow(() -> invalid(field, "the file was not found. Upload it again"));
+
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("id", info.id().toString());
+        value.put("name", info.name());
+        value.put("size", info.size());
+        value.put("mimeType", info.mimeType());
+        return value;
     }
 
     /** Null and blank become an empty string; any other non-text value is rejected. */
@@ -210,29 +283,5 @@ public class ApplicationDataValidator {
 
     private InvalidApplicationException invalid(FieldDefinition field, String problem) {
         return new InvalidApplicationException("Field '" + field.name() + "': " + problem);
-    }
-
-    /**
-     * Makes stored data match changed fields without complaining: drops removed fields,
-     * clears stale options and resets values of the wrong type. Required rules are not applied.
-     */
-    public Map<String, Object> reconcile(List<FieldDefinition> fields, Map<String, Object> data) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (FieldDefinition field : fields) {
-            Object value = data.get(field.id());
-            result.put(field.id(), switch (field.type()) {
-                case TEXT, TEXTAREA, DATE, URL -> value instanceof String text ? text : "";
-                case NUMBER -> value instanceof Number number ? number : "";
-                case BOOLEAN -> Boolean.TRUE.equals(value);
-                case SELECT -> value instanceof String id && optionIds(field).contains(id) ? id : "";
-                case MULTI_SELECT -> value instanceof List<?> items
-                        ? items.stream()
-                        .filter(item -> item instanceof String id && optionIds(field).contains(id))
-                        .toList()
-                        : List.of();
-                case FILE -> value instanceof Map<?, ?> ? value : null;
-            });
-        }
-        return result;
     }
 }
