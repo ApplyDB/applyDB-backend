@@ -18,6 +18,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import com.applyDB.module.auth.dto.ChangeEmailRequest;
+import com.applyDB.module.auth.dto.ChangePasswordRequest;
+import com.applyDB.module.auth.exception.PasswordCheckException;
+import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -65,5 +70,30 @@ public class AuthService {
     public void logout(String refreshToken) {
         if (refreshToken == null) return;
         refreshTokenService.revoke(refreshToken);
+    }
+
+    public void changeEmail(UUID userId, ChangeEmailRequest request) {
+        verifyPassword(userId, request.currentPassword());
+        userService.changeEmail(userId, request.email());
+    }
+
+    /** Ends every session and returns a new refresh token for this one. */
+    @Transactional
+    public String changePassword(UUID userId, ChangePasswordRequest request) {
+        verifyPassword(userId, request.currentPassword());
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new PasswordCheckException("The new password must be different");
+        }
+        userService.changePassword(userId, passwordEncoder.encode(request.newPassword()));
+        refreshTokenService.revokeAll(userId);
+        return refreshTokenService.issue(userId);
+    }
+
+    private void verifyPassword(UUID userId, String rawPassword) {
+        String hash = userService.findPasswordHash(userId)
+                .orElseThrow(() -> new PasswordCheckException("This account has no password"));
+        if (!passwordEncoder.matches(rawPassword, hash)) {
+            throw new PasswordCheckException("Current password is incorrect");
+        }
     }
 }

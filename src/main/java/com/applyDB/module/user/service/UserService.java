@@ -7,6 +7,8 @@ import com.applyDB.module.user.entity.User;
 import com.applyDB.module.user.exception.EmailAlreadyExistsException;
 import com.applyDB.module.user.mapper.UserMapper;
 import com.applyDB.module.user.repository.UserRepository;
+import com.applyDB.module.user.dto.UpdateProfileRequest;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -65,5 +67,51 @@ public class UserService {
     @Transactional(readOnly = true)
     public boolean isEnabled(UUID userId) {
         return userRepository.findById(userId).map(User::isEnabled).orElse(false);
+    }
+
+    @Transactional
+    public UserResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        user.rename(request.name().strip());
+        return userMapper.toResponse(user);
+    }
+
+    /** Empty for users who only sign in with Google. */
+    @Transactional(readOnly = true)
+    public Optional<String> findPasswordHash(UUID userId) {
+        return Optional.ofNullable(findUser(userId).getPassword());
+    }
+
+    @Transactional
+    public void changeEmail(UUID userId, String newEmail) {
+        User user = findUser(userId);
+        String email = newEmail.strip().toLowerCase(Locale.ROOT);
+        if (userRepository.findByEmail(email)
+                .filter(other -> !other.getId().equals(userId))
+                .isPresent()) {
+            throw new EmailAlreadyExistsException();
+        }
+        user.changeEmail(email);
+        try {
+            userRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getCause() instanceof ConstraintViolationException cause
+                    && EMAIL_INDEX.equalsIgnoreCase(cause.getConstraintName())) {
+                throw new EmailAlreadyExistsException();
+            }
+            throw ex;
+        }
+    }
+
+    /** The password must already be hashed by the caller. */
+    @Transactional
+    public void changePassword(UUID userId, String passwordHash) {
+        findUser(userId).changePassword(passwordHash);
+    }
+
+    private User findUser(UUID userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 }

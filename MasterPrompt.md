@@ -28,6 +28,7 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 - Lombok 1.18.48, MapStruct 1.6.3 (Spring component model)
 - springdoc-openapi 3.2.1
 - Cloudinary Java SDK `cloudinary-http5` 2.4.0, behind the `FileStorage` interface
+- Public image go through image storage
 - Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`
 - Hibernate maps JSON columns with its own Jackson 2 mapper (`com.fasterxml.jackson.databind`) that has no date/time module. A record stored in a JSONB column must not contain `java.time` types such as `Instant`. Store timestamps inside JSON as ISO-8601 strings and convert them in the mapper
 - Tests: JUnit, Spring Security Test, Testcontainers
@@ -43,7 +44,7 @@ com.applyDB
 ├── common/exception              GlobalExceptionHandler, ApiException, shared exceptions
 ├── config/security               SecurityConfig, SecurityProperties
 ├── infrastructure/security       JwtService, JwtAuthenticationFilter, AuthPrincipal, SecurityErrorHandler
-├── infrastructure/storage        FileStorage, FileProperties, StorageConfig, StorageException
+├── infrastructure/storage        FileStorage, ImageStorage, FileProperties, StorageConfig, StorageException
 │   └── cloudinary                The only code that knows Cloudinary
 └── module/<name>/                auth, user, refreshtoken, template, application, file, dashboard
     ├── controller
@@ -147,12 +148,23 @@ Built:
 - Application management: create from a template (with a private snapshot of its fields), list, get, partial update (`PATCH`, including the application's own fields), permanent delete, a per-user index that is never reused, validation of values against the snapshot. See `application.md`.
 - File management: private uploads to Cloudinary (`POST /api/v1/files`), attaching files to applications, signed 30-minute links, and a cleanup job. See `file.md`.
 - Dashboard statistics: `GET /api/v1/dashboard/stats`. See `dashboard.md`.
+- Profile management and Profile pictures
 
-Not built yet: user profile management, profile pictures (they will reuse `FileStorage`), a way to refresh file links without refetching, rate limiting, email verification, cleanup of expired refresh tokens, server-side search and paging of applications, automated tests.
+Not built yet:
+- A way to refresh file links without refetching
+- Rate limiting
+- Email verification 
+- Server-side search and paging of applications
+- Automated tests.
 
 Decided against: notifications and an activity feed. ApplyDB is single-user, so there is nothing to notify about. Reminders could come later as their own feature.
 
-Frontend integration: authentication, templates, applications, dashboard statistics and file uploads use the backend. Profile editing and password change in Settings still call a mock that rejects with "… is not available yet", until user profile management exists. The activity feed and the notification bell were removed from the UI. The `Activity` and `Notification` types and the mock data for them are unused.
+Frontend integration: 
+- Authentication
+- Templates
+- Applications
+- Dashboard statistics and file uploads use the backend. 
+- Profile editing and password change
 
 ## 10. The frontend
 
@@ -185,6 +197,7 @@ I keep one markdown file per area. **They are your source of truth for how the e
 | `file.md` | File module, Cloudinary storage, signed links, cleanup |
 | `dashboard.md` | Dashboard statistics |
 | `exception/README.md` | Error handling conventions |
+| `refreshtoken.md`| RefreshToken module|
 | `<module>.md` | Any later module (`refreshtoken`, …) |
 
 ## 12. What to do at the start of this chat

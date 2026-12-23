@@ -46,4 +46,26 @@ public class User {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeEmail(String email) {
+        this.email = email;
+    }
+
+    public void changePassword(String passwordHash) {
+        this.password = passwordHash;
+    }
+
+    public void changePicture(String url, String publicId) {
+        this.profilePicture = url;
+        this.profilePicturePublicId = publicId;
+    }
+
+    public void removePicture() {
+        this.profilePicture = null;
+        this.profilePicturePublicId = null;
+    }
 }

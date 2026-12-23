@@ -17,6 +17,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.applyDB.infrastructure.security.AuthPrincipal;
+import com.applyDB.module.auth.dto.ChangeEmailRequest;
+import com.applyDB.module.auth.dto.ChangePasswordRequest;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PutMapping;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -49,6 +54,22 @@ public class AuthController {
         authService.logout(refreshToken);
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.clear())
+                .build();
+    }
+
+    @PutMapping("/email")
+    public ResponseEntity<Void> changeEmail(@AuthenticationPrincipal AuthPrincipal principal,
+                                            @Valid @RequestBody ChangeEmailRequest request) {
+        authService.changeEmail(principal.id(), request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/password")
+    public ResponseEntity<Void> changePassword(@AuthenticationPrincipal AuthPrincipal principal,
+                                               @Valid @RequestBody ChangePasswordRequest request) {
+        String refreshToken = authService.changePassword(principal.id(), request);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie.create(refreshToken))
                 .build();
     }
 
