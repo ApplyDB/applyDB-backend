@@ -28,7 +28,7 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 - Lombok 1.18.48, MapStruct 1.6.3 (Spring component model)
 - springdoc-openapi 3.2.1
 - Cloudinary Java SDK `cloudinary-http5` 2.4.0, behind the `FileStorage` interface
-- Public image go through image storage
+- Public images go through image storage
 - Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`
 - Hibernate maps JSON columns with its own Jackson 2 mapper (`com.fasterxml.jackson.databind`) that has no date/time module. A record stored in a JSONB column must not contain `java.time` types such as `Instant`. Store timestamps inside JSON as ISO-8601 strings and convert them in the mapper
 - Tests: JUnit, Spring Security Test, Testcontainers
@@ -144,26 +144,26 @@ public List<TemplateResponse> list(@AuthenticationPrincipal AuthPrincipal princi
 
 Built:
 - Global error handling, security config (JWT access tokens, two filter chains), registration, password login, refresh with rotation and reuse detection, logout, Google sign-in, `GET /api/v1/users/me`.
+- Profile management and profile pictures.
 - Template management: create, list, get, replace (`PUT`), rename (`PATCH`), soft delete, set default. See `template.md`.
-- Application management: create from a template (with a private snapshot of its fields), list, get, partial update (`PATCH`, including the application's own fields), permanent delete, a per-user index that is never reused, validation of values against the snapshot. See `application.md`.
+- Application management: create from a template (with a private snapshot of its fields), get, partial update (`PATCH`, including the application's own fields), permanent delete, a per-user index that is never reused, validation of values against the snapshot. See `application.md`.
+- Application search: server-side search, company, status and date filters, sorting and paging on `GET /api/v1/applications`. See `application.md`.
 - File management: private uploads to Cloudinary (`POST /api/v1/files`), attaching files to applications, signed 30-minute links, and a cleanup job. See `file.md`.
 - Dashboard statistics: `GET /api/v1/dashboard/stats`. See `dashboard.md`.
-- Profile management and Profile pictures
 
 Not built yet:
 - A way to refresh file links without refetching
 - Rate limiting
-- Email verification 
-- Server-side search and paging of applications
-- Automated tests.
+- Email verification
+- Automated tests
 
 Decided against: notifications and an activity feed. ApplyDB is single-user, so there is nothing to notify about. Reminders could come later as their own feature.
 
-Frontend integration: 
+The frontend uses the backend for:
 - Authentication
 - Templates
-- Applications
-- Dashboard statistics and file uploads use the backend. 
+- Applications, including search, filtering, sorting and paging
+- Dashboard statistics and file uploads
 - Profile editing and password change
 
 ## 10. The frontend
@@ -197,8 +197,8 @@ I keep one markdown file per area. **They are your source of truth for how the e
 | `file.md` | File module, Cloudinary storage, signed links, cleanup |
 | `dashboard.md` | Dashboard statistics |
 | `exception/README.md` | Error handling conventions |
-| `refreshtoken.md`| RefreshToken module|
-| `<module>.md` | Any later module (`refreshtoken`, …) |
+| `refreshtoken.md` | RefreshToken module |
+| `<module>.md` | Any later module |
 
 ## 12. What to do at the start of this chat
 

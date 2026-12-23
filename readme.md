@@ -52,6 +52,9 @@ ApplyDB aims to be a flexible alternative to spreadsheets and traditional job ap
 
 - Create applications from a template.
 - View, edit and delete applications.
+- Search by index, company, position or template name.
+- Filter by company, status, a specific applied date or a date range.
+- Sort and page through applications.
 - Add, remove, rename and reorder fields in a single application.
 - Attach files such as resumes to file fields.
 
@@ -309,6 +312,7 @@ Values are keyed by field ID. Renaming `Salary` to `Expected Salary` keeps the I
 4. Fill in the generated form. Files upload as soon as they are chosen.
 5. The backend validates the values, saves them and attaches the files.
 6. Edit the application at any time, independently of the template.
+7. Find applications with search, filters and sorting.
 
 ---
 
@@ -491,6 +495,7 @@ Never edit a shared migration. Add a new one.
 - [x] Data validation
 - [x] Application file uploads
 - [x] Dashboard statistics
+- [x] Server-side search, filtering, sorting and paging
 - [x] Frontend integration
 - [ ] API documentation
 - [ ] Unit and integration testing
@@ -518,13 +523,11 @@ Never edit a shared migration. Add a new one.
 - Rate limiting.
 - Email verification and password reset.
 - Cleanup of expired refresh tokens.
-- Server-side search, filtering, sorting and paging.
 - Deadlines and reminders.
 - Export of application records.
 - Resume version management.
 - Interview tracking.
 - Job platform integrations.
-- Activity history.
 - Automated tests.
 
 ---
