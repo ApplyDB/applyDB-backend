@@ -1,6 +1,6 @@
 # Auth module
 
-Registration, password login, Google sign-in, refresh, logout, and email and password changes. See `SECURITY.md` for tokens and configuration.
+Registration, password login, Google sign-in, refresh, logout, and email and password changes. See `SECURITY.md` for tokens, rate limits and configuration.
 
 Package: `com.applyDB.module.auth`
 
@@ -8,12 +8,12 @@ Package: `com.applyDB.module.auth`
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | 201, `{id, name, email}` | 400, 409 |
-| POST | `/api/v1/auth/login` | 200, `{accessToken, tokenType, expiresIn}` + refresh cookie | 400, 401 |
-| POST | `/api/v1/auth/refresh` | 200, same as login | 401 |
+| POST | `/api/v1/auth/register` | 201, `{id, name, email}` | 400, 409, 429 |
+| POST | `/api/v1/auth/login` | 200, `{accessToken, tokenType, expiresIn}` + refresh cookie | 400, 401, 429 |
+| POST | `/api/v1/auth/refresh` | 200, same as login | 401, 429 |
 | POST | `/api/v1/auth/logout` | 204, cookie cleared | none |
-| PUT | `/api/v1/auth/email` | 204 | 400, 401, 409 |
-| PUT | `/api/v1/auth/password` | 204 + new refresh cookie | 400, 401 |
+| PUT | `/api/v1/auth/email` | 204 | 400, 401, 409, 429 |
+| PUT | `/api/v1/auth/password` | 204 + new refresh cookie | 400, 401, 429 |
 | GET | `/oauth2/authorization/google` | redirect to Google | |
 | GET | `/login/oauth2/code/google` | redirect to the frontend | |
 
@@ -43,6 +43,7 @@ Package: `com.applyDB.module.auth`
 - **Email and password changes:** need the current password. Google users cannot use them.
 - A wrong current password returns 400, not 401, because the frontend treats 401 as an expired session.
 - **Password change:** the new one must differ. All refresh tokens are revoked and a new one is issued for this browser.
+- **Failed attempts:** 5 failed logins per email and IP, or 5 wrong current passwords per user, in 15 minutes. Successful attempts do not count towards these. The controller passes the client IP to `login`.
 
 ## Google sign-in
 
@@ -60,3 +61,4 @@ Success redirects to `{frontendUrl}/oauth/success`, and the frontend calls `/ref
 - `UserService`: `createUser`, `existsByEmail`, `isEnabled`, `findPasswordHash`, `changeEmail`, `changePassword`
 - `RefreshTokenService`: `issue`, `rotate`, `revoke`, `revokeAll`
 - `JwtService`: `createAccessToken`
+- `RateLimiter`: `consume`, `refund`

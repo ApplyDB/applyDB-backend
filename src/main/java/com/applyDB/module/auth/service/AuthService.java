@@ -23,6 +23,9 @@ import com.applyDB.module.auth.dto.ChangePasswordRequest;
 import com.applyDB.module.auth.exception.PasswordCheckException;
 import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
+import com.applyDB.infrastructure.ratelimit.RateLimitRule;
+import com.applyDB.infrastructure.ratelimit.RateLimiter;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +36,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
+    private final RateLimiter rateLimiter;
 
     public RegisterResponse register(RegisterRequest request) {
         UserResponse user = userService.createUser(new CreateUserRequest(
@@ -43,10 +47,15 @@ public class AuthService {
         return new RegisterResponse(user.id(), user.name(), user.email());
     }
 
-    public AuthTokens login(LoginRequest request) {
+    public AuthTokens login(LoginRequest request, String clientIp) {
+        String email = request.email().strip();
+        String attemptKey = email.toLowerCase(Locale.ROOT) + "|" + clientIp;
+        // taken before the check, so parallel guesses cannot slip through
+        rateLimiter.consume(RateLimitRule.LOGIN_FAILURE, attemptKey);
+
         Authentication authentication = authenticationManager.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated(
-                        request.email().strip(), request.password()));
+                UsernamePasswordAuthenticationToken.unauthenticated(email, request.password()));
+        rateLimiter.refund(RateLimitRule.LOGIN_FAILURE, attemptKey);
         CustomUserDetails user = (CustomUserDetails) authentication.getPrincipal();
 
         return new AuthTokens(
@@ -92,8 +101,12 @@ public class AuthService {
     private void verifyPassword(UUID userId, String rawPassword) {
         String hash = userService.findPasswordHash(userId)
                 .orElseThrow(() -> new PasswordCheckException("This account has no password"));
+        rateLimiter.consume(RateLimitRule.PASSWORD_CHECK, userId.toString());
         if (!passwordEncoder.matches(rawPassword, hash)) {
             throw new PasswordCheckException("Current password is incorrect");
         }
+        rateLimiter.refund(RateLimitRule.PASSWORD_CHECK, userId.toString());
     }
+
+
 }

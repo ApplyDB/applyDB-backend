@@ -27,6 +27,7 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 - JJWT 0.13.0 (current parser and builder API, no deprecated methods)
 - Lombok 1.18.48, MapStruct 1.6.3 (Spring component model)
 - springdoc-openapi 3.2.1
+- Bucket4j 8.23.0 and Caffeine for in-memory rate limiting
 - Cloudinary Java SDK `cloudinary-http5` 2.4.0, behind the `FileStorage` interface
 - Public images go through image storage
 - Jackson 3 (`tools.jackson`) in application code. Jackson annotations such as `@JsonInclude` still come from `com.fasterxml.jackson.annotation`
@@ -34,6 +35,7 @@ You are helping me build **ApplyDB**, a customizable job application tracker. Re
 - Tests: JUnit, Spring Security Test, Testcontainers
 - Config: `ddl-auto=validate`, UUID primary keys with database default `uuidv7()`, `@Version` on `templates` and `job_applications`
 - Frontend: a separate repository, `applyDB-frontend` (React 19, TypeScript, Vite). See section 10
+- Possible hosting (not final): Netlify for the frontend, Render for the backend
 
 ## 3. Package and naming rules
 
@@ -44,6 +46,7 @@ com.applyDB
 ├── common/exception              GlobalExceptionHandler, ApiException, shared exceptions
 ├── config/security               SecurityConfig, SecurityProperties
 ├── infrastructure/security       JwtService, JwtAuthenticationFilter, AuthPrincipal, SecurityErrorHandler
+├── infrastructure/ratelimit      RateLimiter, RateLimitRule, ClientIpResolver, RateLimitInterceptor
 ├── infrastructure/storage        FileStorage, ImageStorage, FileProperties, StorageConfig, StorageException
 │   └── cloudinary                The only code that knows Cloudinary
 └── module/<name>/                auth, user, refreshtoken, template, application, file, dashboard
@@ -121,12 +124,13 @@ public List<TemplateResponse> list(@AuthenticationPrincipal AuthPrincipal princi
 - New endpoints are protected by default. Public endpoints are listed in `SecurityConfig`.
 - Passwords are hashed in `AuthService`. The raw password never reaches another module.
 - Refresh tokens are random strings, stored as SHA-256 hashes, rotated and grouped by family.
+- Endpoints that are public, check a password or upload files need a rate limit. See `SECURITY.md`.
 
 ## 7. Error handling
 
 - One global handler in `common/exception`. Responses use `ProblemDetail`.
-- Throw errors from the **service layer**. Do not catch them in controllers.
-- Our errors extend `ApiException` (status plus a safe message). Shared ones live in `common/exception` (`ResourceNotFoundException`, `ConflictException`). Module-specific ones live in `module/<name>/exception` and extend a shared one. `StorageException` (502) lives in `infrastructure/storage`.
+- Throw errors from the **service layer** (request rate limits are the exception). Do not catch them in controllers.
+- Our errors extend `ApiException` (status plus a safe message). Shared ones live in `common/exception` (`ResourceNotFoundException`, `ConflictException`, `TooManyRequestsException`). Module-specific ones live in `module/<name>/exception` and extend a shared one. `StorageException` (502) lives in `infrastructure/storage`.
 - Messages go to the client, so never put SQL, tokens or other users' data in them.
 - Do not add a `@RestControllerAdvice` to a module unless it needs special behaviour.
 
@@ -150,10 +154,10 @@ Built:
 - Application search: server-side search, company, status and date filters, sorting and paging on `GET /api/v1/applications`. See `application.md`.
 - File management: private uploads to Cloudinary (`POST /api/v1/files`), attaching files to applications, signed 30-minute links, and a cleanup job. See `file.md`.
 - Dashboard statistics: `GET /api/v1/dashboard/stats`. See `dashboard.md`.
+- Rate limiting on auth and upload endpoints. See `SECURITY.md`.
 
 Not built yet:
 - A way to refresh file links without refetching
-- Rate limiting
 - Email verification
 - Automated tests
 
@@ -189,7 +193,7 @@ I keep one markdown file per area. **They are your source of truth for how the e
 | File | Covers |
 |---|---|
 | `README.md` | The whole project: features, schema, rules, status |
-| `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
+| `SECURITY.md` | Filter chains, tokens, Google sign-in, rate limiting, configuration |
 | `auth.md` | Auth module |
 | `user.md` | User module and `UserService` |
 | `template.md` | Template module: endpoints, classes, rules, limits |

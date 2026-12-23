@@ -13,7 +13,7 @@ Modules may import from `common`. `common` never imports from a module.
 
 ## Throwing an error
 
-Throw from the service layer. Do not catch it in the controller.
+Throw from the service layer. Do not catch it in the controller. The one exception is request rate limiting, which throws from `RateLimiter`, called by an interceptor.
 
 ```java
 throw new ResourceNotFoundException("Template not found");
@@ -45,6 +45,7 @@ public class InvalidRefreshTokenException extends ApiException {
 | Cause | Status |
 |---|---|
 | `ApiException` and subclasses | as defined by the exception |
+| `TooManyRequestsException` (rate limits) | 429 |
 | Validation failure | 400, with an `errors` list |
 | Malformed JSON, wrong parameter type | 400 |
 | `AuthenticationException` (login) | 401 |
@@ -74,6 +75,15 @@ Standard Spring MVC errors (such as 404 for an unknown route or 405) keep their 
   "errors": [
     { "field": "email", "message": "must be a well-formed email address" }
   ]
+}
+```
+
+```json
+{
+  "status": 429,
+  "title": "Too Many Requests",
+  "detail": "Too many requests. Try again in 720 seconds",
+  "instance": "/api/v1/auth/register"
 }
 ```
 

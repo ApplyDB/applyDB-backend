@@ -38,6 +38,7 @@ ApplyDB aims to be a flexible alternative to spreadsheets and traditional job ap
 - Change name, email and password.
 - Upload, replace and remove a profile picture.
 - JWT authentication with refresh token rotation and revocation.
+- Rate limiting on authentication and uploads.
 
 ### 2. Template Management
 
@@ -95,6 +96,7 @@ When an application is created, ApplyDB saves a copy of the template's field def
 | Lombok | Reduce boilerplate code |
 | MapStruct | Object mapping |
 | JJWT | JSON Web Tokens |
+| Bucket4j, Caffeine | Rate limiting |
 | SpringDoc OpenAPI | API documentation |
 | Spring Boot Actuator | Monitoring |
 | Cloudinary (`cloudinary-http5`) | File and image storage |
@@ -112,6 +114,7 @@ com.applyDB
 ├── common/exception
 ├── config/security
 ├── infrastructure
+│   ├── ratelimit
 │   ├── security
 │   └── storage
 │       └── cloudinary
@@ -345,6 +348,7 @@ See `template.md` and `application.md`.
 - **Logout:** revokes the family.
 - **Password change:** revokes all the user's refresh tokens and issues a new one for the current browser. Other access tokens work until they expire.
 - **Email and password changes:** require the current password.
+- **Rate limiting:** limits requests and failed password attempts. Exceeding one returns 429.
 
 ### Google sign-in
 
@@ -453,7 +457,7 @@ CLOUDINARY_API_SECRET=
 
 Never commit secrets. In Google Cloud Console, add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI.
 
-Limits are in `application.yml`: `app.files`, `app.profile-picture.max-size` and `spring.servlet.multipart`.
+Limits are in `application.yml`: `app.files`, `app.profile-picture.max-size`, `app.rate-limit.rules` and `spring.servlet.multipart`.
 
 ### Run
 
@@ -497,6 +501,7 @@ Never edit a shared migration. Add a new one.
 - [x] Dashboard statistics
 - [x] Server-side search, filtering, sorting and paging
 - [x] Frontend integration
+- [x] Rate limiting
 - [ ] API documentation
 - [ ] Unit and integration testing
 
@@ -506,7 +511,7 @@ Never edit a shared migration. Add a new one.
 
 | File | Covers |
 |---|---|
-| `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
+| `SECURITY.md` | Filter chains, tokens, Google sign-in, rate limiting, configuration |
 | `auth.md` | Auth module |
 | `user.md` | User module and profile pictures |
 | `refreshtoken.md` | Refresh token module |
@@ -520,7 +525,6 @@ Never edit a shared migration. Add a new one.
 
 ## Future Improvements
 
-- Rate limiting.
 - Email verification and password reset.
 - Cleanup of expired refresh tokens.
 - Deadlines and reminders.

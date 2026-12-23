@@ -22,6 +22,8 @@ import com.applyDB.module.auth.dto.ChangeEmailRequest;
 import com.applyDB.module.auth.dto.ChangePasswordRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PutMapping;
+import com.applyDB.infrastructure.ratelimit.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -31,6 +33,7 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshCookie refreshCookie;
     private final SecurityProperties properties;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping("/register")
     public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -38,8 +41,9 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AccessTokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return tokenResponse(authService.login(request));
+    public ResponseEntity<AccessTokenResponse> login(@Valid @RequestBody LoginRequest request,
+                                                     HttpServletRequest servletRequest) {
+        return tokenResponse(authService.login(request, clientIpResolver.resolve(servletRequest)));
     }
 
     @PostMapping("/refresh")
