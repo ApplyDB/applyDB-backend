@@ -19,6 +19,12 @@ import com.applyDB.module.template.service.TemplateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.applyDB.module.application.dto.ApplicationPageResponse;
+import com.applyDB.module.application.dto.ApplicationSearchRequest;
+import com.applyDB.module.application.repository.ApplicationSearchCriteria;
+import com.applyDB.module.application.repository.ApplicationSort;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 
 import java.time.Instant;
 import java.util.EnumMap;
@@ -69,12 +75,77 @@ public class ApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ApplicationResponse> findAll(UUID userId) {
-        List<ApplicationResponse> responses = applicationRepository.findAllByUserIdOrderByAppIndexDesc(userId)
+    public ApplicationPageResponse search(UUID userId, ApplicationSearchRequest request) {
+        ApplicationSearchCriteria criteria = toCriteria(userId, request);
+
+        long total = applicationRepository.countMatching(criteria);
+        int size = request.size();
+        int totalPages = (int) Math.max(1, (total + size - 1) / size);
+        // A page past the end returns the last page.
+        int page = Math.min(request.page(), totalPages);
+
+        List<ApplicationResponse> items = applicationRepository
+                .findMatching(criteria, (page - 1) * size, size)
                 .stream()
                 .map(applicationMapper::toResponse)
                 .toList();
-        return withFileUrls(userId, responses);
+
+        return new ApplicationPageResponse(withFileUrls(userId, items), page, size, total, totalPages);
+    }
+
+    private ApplicationSearchCriteria toCriteria(UUID userId, ApplicationSearchRequest request) {
+        LocalDate date = parseDate(request.date(), "date");
+        LocalDate from = parseDate(request.from(), "from");
+        LocalDate to = parseDate(request.to(), "to");
+
+        if (date != null) {
+            if (from != null || to != null) {
+                throw new InvalidApplicationException("Use either date or from/to, not both");
+            }
+            from = date;
+            to = date;
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new InvalidApplicationException("from must not be after to");
+        }
+
+        List<ApplicationStatus> statuses = request.status().stream()
+                .filter(value -> !value.isBlank())
+                .map(this::parseStatus)
+                .toList();
+
+        String sortParam = blankToNull(request.sort());
+        ApplicationSort sort = sortParam == null
+                ? ApplicationSort.APPLIED_DATE
+                : ApplicationSort.fromParam(sortParam)
+                .orElseThrow(() -> new InvalidApplicationException("Unknown sort"));
+
+        String dir = blankToNull(request.dir());
+        if (dir != null && !dir.equals("asc") && !dir.equals("desc")) {
+            throw new InvalidApplicationException("dir must be asc or desc");
+        }
+
+        return new ApplicationSearchCriteria(userId, blankToNull(request.q()),
+                blankToNull(request.company()), statuses, from, to, sort, "asc".equals(dir));
+    }
+
+    private ApplicationStatus parseStatus(String value) {
+        try {
+            return ApplicationStatus.fromLabel(value);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidApplicationException("Unknown status");
+        }
+    }
+
+    private LocalDate parseDate(String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.strip());
+        } catch (DateTimeParseException e) {
+            throw new InvalidApplicationException(name + " must be a date (yyyy-MM-dd)");
+        }
     }
 
     @Transactional(readOnly = true)
