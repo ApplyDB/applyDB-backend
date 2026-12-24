@@ -35,10 +35,10 @@ public class AuthController {
     private final SecurityProperties properties;
     private final ClientIpResolver clientIpResolver;
 
-    @PostMapping("/register")
-    public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
-    }
+//    @PostMapping("/register")
+//    public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
+//        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+//    }
 
     @PostMapping("/login")
     public ResponseEntity<AccessTokenResponse> login(@Valid @RequestBody LoginRequest request,
