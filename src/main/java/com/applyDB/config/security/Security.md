@@ -12,6 +12,7 @@ Stateless JWT authentication with Spring Security 7, plus Google sign-in. Every 
 | `JwtAuthenticationFilter` | `infrastructure.security` | Reads the Bearer token |
 | `AuthPrincipal` | `infrastructure.security` | The logged-in user's ID |
 | `SecurityErrorHandler` | `infrastructure.security` | 401 and 403 responses from the filter chain |
+| `RateLimiter`, `RateLimitInterceptor` | `infrastructure.ratelimit` | Rate limiting |
 | `AuthController`, `AuthService` | `module.auth` | Register, login, refresh, logout |
 | `RefreshCookie` | `module.auth.controller` | Builds the refresh token cookie |
 | `OAuthLoginService` | `module.auth.service` | Google sign-in rules |
@@ -56,6 +57,7 @@ Add it to `authorizeHttpRequests` in the API chain of `SecurityConfig`, above `a
 - **Reuse detection:** using an already-rotated token revokes the whole family.
 - **Logout:** revokes the family. Repeating it is safe.
 - A disabled user keeps access until the access token expires, but cannot refresh.
+- **Expired** refresh token are deleted automatically(per hour check)
 - **Password change:** revokes all the user's refresh tokens and issues a new one for the current browser.
 
 ## Login flows
@@ -102,6 +104,35 @@ spring:
 
 Register `{baseUrl}/login/oauth2/code/google` as an authorized redirect URI in Google Cloud Console. Never commit secrets.
 
+## Rate limiting
+
+Token buckets (Bucket4j) held in memory (Caffeine), in `infrastructure.ratelimit`. Limits are set in `app.rate-limit.rules`. Tokens refill gradually.
+
+| Rule | Applies to | Key | Limit |
+|---|---|---|---|
+| `login` | `POST /auth/login` | IP | 5 per minute |
+| `login-failure` | failed logins | email + IP | 5 per 15 minutes |
+| `register` | `POST /auth/register` | IP | 5 per hour |
+| `refresh` | `POST /auth/refresh` | IP | 60 per minute |
+| `password-check` | wrong current password on email or password change | user | 5 per 15 minutes |
+| `file-upload` | `POST /files` | user | 30 per hour |
+| `picture-upload` | `PUT /users/me/picture` | user | 10 per hour |
+
+- Request limits are applied by `RateLimitInterceptor`, after the security filters.
+- Failure limits are applied in `AuthService`. A token is taken before the check and returned on success.
+- Over the limit returns 429 with the wait time in `detail`.
+- To limit a new route, add a `RateLimitRule`, its config, and an entry in the interceptor's `ROUTES`.
+
+| Class | Job |
+|---|---|
+| `RateLimiter` | Holds the buckets; `consume` and `refund` |
+| `RateLimitRule` | The rules, and whether each is per user |
+| `RateLimitProperties` | `app.rate-limit.*` |
+| `ClientIpResolver` | The only place the client IP is read |
+| `RateLimitInterceptor`, `RateLimitConfig` | Route limits and registration |
+
+**Limitations:** limits reset on restart and are not shared between instances. Many IPs can still guess one email's password. Behind a proxy, users may share one IP until `ClientIpResolver` is adjusted.
+
 ## Design choices
 
 - **CSRF:** disabled. The API uses the Bearer header. The refresh and logout cookie relies on `SameSite=Lax`, which assumes the frontend and API are on the same site. A cross-site frontend would need `SameSite=None` plus CSRF protection.
@@ -111,11 +142,8 @@ Register `{baseUrl}/login/oauth2/code/google` as an authorized redirect URI in G
 
 ## Known gaps
 
-- No rate limiting on login and register.
 - No email verification.
-- Expired refresh tokens are never deleted.
 - A password user cannot add Google later, and a Google user cannot set a password.
-- Behind a proxy, set `server.forward-headers-strategy=framework` so the Google redirect URI is correct.
-- Nothing limits guesses of the current password on email or password change.
+- Before deploying behind Netlify and Render, check which headers carry the client IP, and set the Google redirect URI to the Netlify domain.
 - After a password change, other access tokens work for up to 15 minutes.
 - New emails are not verified.

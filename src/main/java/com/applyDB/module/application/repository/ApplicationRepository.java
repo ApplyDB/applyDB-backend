@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface ApplicationRepository extends JpaRepository<Application, UUID> {
+public interface ApplicationRepository extends JpaRepository<Application, UUID>, ApplicationSearchRepository {
 
     Optional<Application> findByIdAndUserId(UUID id, UUID userId);
 

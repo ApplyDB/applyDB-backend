@@ -32,6 +32,10 @@ spring:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
             scope: openid,profile,email
+
+server:
+  port: ${PORT:8080}
+
 app:
   security:
     frontendUrl: ${FRONTEND_URL:http://localhost:5173}
@@ -39,12 +43,14 @@ app:
     accessTokenTtl: 15m
     refreshTokenTtl: 7d
     cookieSecure: ${COOKIE_SECURE:false}
+
   storage:
     cloudinary:
       cloud-name: ${CLOUDINARY_CLOUD_NAME}
       api-key: ${CLOUDINARY_API_KEY}
       api-secret: ${CLOUDINARY_API_SECRET}
       folder: applydb
+
   files:
     max-size: 5MB          # keep equal to spring.servlet.multipart.max-file-size
     url-ttl: 30m           # how long a signed file link works
@@ -52,3 +58,22 @@ app:
     cleanup-delay: PT15M   # pause between cleanup runs (ISO format, read by @Scheduled)
   profile-picture:
     max-size: 5MB
+
+  refresh-tokens:
+    cleanup-delay: PT1h   # temporary for testing, then PT1H
+
+  rate-limit:
+    rules:
+      login: { capacity: 5, period: 1m }
+      register: { capacity: 5,  period: 1h }
+      refresh: { capacity: 60, period: 1m }
+      file-upload: { capacity: 30, period: 1h }
+      picture-upload: { capacity: 10, period: 1h }
+      login-failure: { capacity: 5, period: 15m }
+      password-check: { capacity: 5, period: 15m }
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true

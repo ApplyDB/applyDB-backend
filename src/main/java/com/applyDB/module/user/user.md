@@ -12,7 +12,7 @@ All need an access token.
 |---|---|---|---|---|
 | GET | `/api/v1/users/me` | none | 200, user | 401, 404 |
 | PATCH | `/api/v1/users/me` | `{name}` | 200, user | 400, 401, 404 |
-| PUT | `/api/v1/users/me/picture` | multipart, field `file` | 200, user | 400, 401, 404, 413, 502 |
+| PUT | `/api/v1/users/me/picture` | multipart, field `file` | 200, user | 400, 401, 404, 413, 429, 502 |
 | DELETE | `/api/v1/users/me/picture` | none | 200, user | 401, 404 |
 
 The user is `{id, name, email, hasPassword, avatarUrl}`. `avatarUrl` is left out when there is no picture.
@@ -64,6 +64,7 @@ Email and password changes are in `auth` (see `auth.md`).
 - `profile_picture` holds the URL. `profile_picture_public_id` holds the key `avatars/<uuid>`.
 - Storage calls are outside database transactions.
 - Replacing uploads the new picture, saves it, then deletes the old one. A failed delete is only logged.
+- Limited to 10 uploads per hour per user.
 
 ## Not built yet
 

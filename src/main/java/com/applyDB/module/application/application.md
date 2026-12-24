@@ -13,12 +13,34 @@ All endpoints need `Authorization: Bearer <access-token>`. The user ID comes fro
 | Method | Path | Purpose | Success |
 |---|---|---|---|
 | POST | `/api/v1/applications` | Create an application from a template | 201 |
-| GET | `/api/v1/applications` | List own applications, highest index first | 200 |
+| GET | `/api/v1/applications` | Search, filter, sort and page own applications | 200 |
 | GET | `/api/v1/applications/{id}` | Get one application | 200 |
 | PATCH | `/api/v1/applications/{id}` | Change core fields, values and/or the application's own fields | 200 |
 | DELETE | `/api/v1/applications/{id}` | Delete permanently | 204 |
 
-The list returns every application with its snapshot, data and file links. Searching, filtering, sorting and paging are done by the frontend.
+### List parameters (GET)
+
+All are optional, and filters combine with AND.
+
+| Parameter | Rule | Default |
+|---|---|---|
+| `q` | Case-insensitive "contains" over index code, company, position and template name. Up to 200 characters | none |
+| `company` | Case-insensitive "contains" on company. Up to 200 characters | none |
+| `status` | One or more labels, comma-separated | all |
+| `date` | Exact applied date (`yyyy-MM-dd`). Not allowed with `from` or `to` | none |
+| `from`, `to` | Applied date range, both ends included. Either can be used alone | none |
+| `sort` | `index`, `company`, `position`, `appliedDate`, `status`, `template` | `appliedDate` |
+| `dir` | `asc` or `desc`. Ties go to the highest index first | `desc` |
+| `page` | Starts at 1. A page past the end returns the last page | 1 |
+| `size` | 1 to 100 | 8 |
+
+Example: `/api/v1/applications?company=goo&status=Applied,Interview&from=2026-12-01&sort=company&dir=asc`
+
+```json
+{ "items": [ ... ], "page": 1, "size": 8, "total": 23, "totalPages": 3 }
+```
+
+Each item has the response body shown below, including fresh file links. `totalPages` is at least 1.
 
 ### Create request (POST)
 
@@ -113,7 +135,7 @@ A FILE value is a full file object with a fresh signed `url` (valid for 30 minut
 
 | Status | When |
 |---|---|
-| 400 | Validation failure, invalid data, invalid fields, blank company or position, unknown status, a file that is missing or unavailable |
+| 400 | Validation failure, invalid data, invalid fields, blank company or position, unknown status, a file that is missing or unavailable, unknown `sort` or `dir`, invalid date or date range, `page` or `size` out of range |
 | 401 | Missing or invalid access token |
 | 404 | Application not found, **including another user's application**. Also on create when the template is missing, deleted or not the user's |
 | 409 | Concurrent write (`@Version`) |
@@ -125,17 +147,21 @@ Application not found returns 404, never 403, so other users' applications are n
 | Class | Package | Job |
 |---|---|---|
 | `ApplicationController` | `controller` | Thin HTTP layer |
-| `ApplicationService` | `service` | Create, list, get, update, delete, counts. Copies the snapshot, takes the next index, keeps attached files in sync, adds file links to responses |
+| `ApplicationService` | `service` | Create, search, get, update, delete, counts. Copies the snapshot, takes the next index, keeps attached files in sync, adds file links to responses |
 | `ApplicationDataValidator` | `service` | `validate` checks submitted values against the fields. `reconcile` adjusts stored values to changed fields. `referencedFileIds` lists the files that values point to |
 | `ApplicationRepository` | `repository` | Spring Data repository, scoped queries, the native query that hands out the next index, and the grouped count query |
+| `ApplicationSearchRepository`, `ApplicationSearchRepositoryImpl` | `repository` | Native count and page queries with only the filters in use |
+| `ApplicationSearchCriteria` | `repository` | Validated search input |
+| `ApplicationSort` | `repository` | Whitelist of `ORDER BY` expressions |
 | `StatusCount` | `repository` | One row of the grouped count query |
 | `Application` | `entity` | Maps `job_applications`; changes only through its methods |
 | `ApplicationMapper` | `mapper` | MapStruct, entity to `ApplicationResponse` (also joins `template_id` with the snapshot) |
-| `InvalidApplicationException` | `exception` | 400 for invalid applications and data |
+| `InvalidApplicationException` | `exception` | 400 for invalid applications, data and search parameters |
 | `ApplicationStatus` | `dto` | Enum. Stored as `APPLIED`, sent as `Applied` |
 | `ApplicationSchema` | `dto` | The JSON stored in `schema_snapshot` |
 | `CreateApplicationRequest`, `UpdateApplicationRequest` | `dto` | Request bodies |
-| `ApplicationResponse`, `ApplicationSchemaResponse` | `dto` | Response bodies. `ApplicationResponse.withData` returns a copy with other data |
+| `ApplicationSearchRequest` | `dto` | List query parameters |
+| `ApplicationResponse`, `ApplicationSchemaResponse`, `ApplicationPageResponse` | `dto` | Response bodies. `ApplicationResponse.withData` returns a copy with other data |
 
 ## Service methods other modules may call
 
@@ -177,7 +203,9 @@ Table `application_counters` holds one row per user with `last_index`. It is inc
 ## Rules
 
 - **The snapshot is a copy.** After create, template changes (edit, add or remove a field, rename, delete) never touch the application. The template row is only soft-deleted, so the composite foreign key keeps holding.
-- **Every lookup uses `id` and `userId` together.**
+- **Every lookup uses `userId`.** Single records use `id` and `userId` together, and search always filters by `userId`.
+- **Search is safe by construction.** Input is bound as parameters, `ORDER BY` comes only from `ApplicationSort`, and `%` and `_` are matched literally.
+- **The index code format** (`APP-007`) is defined in the search repository and must match `appCode()` in the frontend.
 - **The index is handed out after validation.** A rejected create rolls back, so no index is used up. A deleted application's index is never reused.
 - **`PATCH` fields:** the new list is trimmed and validated with the template rules (unique IDs and names, options, limits). The snapshot's `templateName` and `capturedAt` never change.
 - **`PATCH` with `fields` only:** existing values are reconciled without errors. Values of removed fields are dropped, stale option IDs are cleared, and values of the wrong type are reset. This is the same logic as `reconcileData` in the frontend. A new required field can be saved while it is still empty. A stored file value is kept as long as its field is still a FILE field.
@@ -213,6 +241,8 @@ Other rules:
 |---|---|
 | Company, position | 200 characters, not blank |
 | Notes | 5000 characters |
+| Search text (`q`, `company`) | 200 characters |
+| Page size | 100 |
 | Fields per application | 50 (template rule) |
 | Files | See `file.md` |
 | Other field limits | As in `template.md` |
@@ -220,6 +250,8 @@ Other rules:
 ## Frontend notes
 
 - The service is `src/services/api/applicationService.ts`. It sends `PATCH` for every kind of change: a status change sends only `status`, the value form sends the core fields and `data`, and the Customize screen sends only `fields`.
+- Lists use `useApplicationSearch`: the applications page, the dashboard's recent list (`size=5`) and global search (`size=8`).
+- The filters live in the page URL. "In progress" sends `status=Applied,Assessment,Interview`. Status tab counts come from the dashboard stats and ignore the other filters.
 - The frontend validates too, but the backend is the authority.
 - The `index` in the response is what `appCode(index)` shows.
 - A file is uploaded when it is picked (see `file.md`). The form holds the returned file object, and saving sends it as the FILE value.
@@ -227,7 +259,5 @@ Other rules:
 
 ## Not built yet
 
-- Server-side search, filtering, sorting and paging
-- Activity history
 - A way to refresh file links without refetching the application
 - Automated tests

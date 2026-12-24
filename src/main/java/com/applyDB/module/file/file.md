@@ -35,6 +35,7 @@ This is the frontend's `ApplicationFile` shape. `mimeType` is the type the serve
 | 400 | No file, empty file, unknown name or extension, type not allowed, content does not match the type |
 | 401 | Missing or invalid access token |
 | 413 | The file is over the size limit |
+| 429 | Upload limit reached (30 per hour per user) |
 | 502 | Cloudinary could not be reached or refused the request |
 
 ## How a file is used
@@ -124,6 +125,7 @@ In `application.yml`:
 | `app.files.unattached-ttl` | `24h` | How long an unattached upload is kept |
 | `app.files.cleanup-delay` | `PT15M` | Pause between cleanup runs. Written in ISO form because `@Scheduled` reads it |
 | `app.storage.cloudinary.folder` | `applydb` | Folder prefix in Cloudinary |
+| `app.rate-limit.rules.file-upload` | 30 per `1h` | Uploads per user |
 
 In `.env`:
 

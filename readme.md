@@ -38,6 +38,7 @@ ApplyDB aims to be a flexible alternative to spreadsheets and traditional job ap
 - Change name, email and password.
 - Upload, replace and remove a profile picture.
 - JWT authentication with refresh token rotation and revocation.
+- Rate limiting on authentication and uploads.
 
 ### 2. Template Management
 
@@ -52,6 +53,9 @@ ApplyDB aims to be a flexible alternative to spreadsheets and traditional job ap
 
 - Create applications from a template.
 - View, edit and delete applications.
+- Search by index, company, position or template name.
+- Filter by company, status, a specific applied date or a date range.
+- Sort and page through applications.
 - Add, remove, rename and reorder fields in a single application.
 - Attach files such as resumes to file fields.
 
@@ -92,6 +96,7 @@ When an application is created, ApplyDB saves a copy of the template's field def
 | Lombok | Reduce boilerplate code |
 | MapStruct | Object mapping |
 | JJWT | JSON Web Tokens |
+| Bucket4j, Caffeine | Rate limiting |
 | SpringDoc OpenAPI | API documentation |
 | Spring Boot Actuator | Monitoring |
 | Cloudinary (`cloudinary-http5`) | File and image storage |
@@ -109,6 +114,7 @@ com.applyDB
 ├── common/exception
 ├── config/security
 ├── infrastructure
+│   ├── ratelimit
 │   ├── security
 │   └── storage
 │       └── cloudinary
@@ -309,6 +315,7 @@ Values are keyed by field ID. Renaming `Salary` to `Expected Salary` keeps the I
 4. Fill in the generated form. Files upload as soon as they are chosen.
 5. The backend validates the values, saves them and attaches the files.
 6. Edit the application at any time, independently of the template.
+7. Find applications with search, filters and sorting.
 
 ---
 
@@ -341,6 +348,7 @@ See `template.md` and `application.md`.
 - **Logout:** revokes the family.
 - **Password change:** revokes all the user's refresh tokens and issues a new one for the current browser. Other access tokens work until they expire.
 - **Email and password changes:** require the current password.
+- **Rate limiting:** limits requests and failed password attempts. Exceeding one returns 429.
 
 ### Google sign-in
 
@@ -449,7 +457,7 @@ CLOUDINARY_API_SECRET=
 
 Never commit secrets. In Google Cloud Console, add `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI.
 
-Limits are in `application.yml`: `app.files`, `app.profile-picture.max-size` and `spring.servlet.multipart`.
+Limits are in `application.yml`: `app.files`, `app.profile-picture.max-size`, `app.rate-limit.rules` and `spring.servlet.multipart`.
 
 ### Run
 
@@ -469,6 +477,7 @@ V1__init_schema.sql
 V2__oauth_accounts.sql
 V3__application_columns.sql
 V4__stored_files.sql
+V5__refresh_tokens_expires_index.sql
 ```
 
 Never edit a shared migration. Add a new one.
@@ -483,6 +492,7 @@ Never edit a shared migration. Add a new one.
 - [x] Global error handling
 - [x] Registration, login and JWT authentication
 - [x] Refresh token rotation and families
+- [x] Cleanup of expired refresh tokens.
 - [x] Google sign-in
 - [x] User profile management
 - [x] Profile picture upload
@@ -491,7 +501,9 @@ Never edit a shared migration. Add a new one.
 - [x] Data validation
 - [x] Application file uploads
 - [x] Dashboard statistics
+- [x] Server-side search, filtering, sorting and paging
 - [x] Frontend integration
+- [x] Rate limiting
 - [ ] API documentation
 - [ ] Unit and integration testing
 
@@ -501,7 +513,7 @@ Never edit a shared migration. Add a new one.
 
 | File | Covers |
 |---|---|
-| `SECURITY.md` | Filter chains, tokens, Google sign-in, configuration |
+| `SECURITY.md` | Filter chains, tokens, Google sign-in, rate limiting, configuration |
 | `auth.md` | Auth module |
 | `user.md` | User module and profile pictures |
 | `refreshtoken.md` | Refresh token module |
@@ -515,16 +527,12 @@ Never edit a shared migration. Add a new one.
 
 ## Future Improvements
 
-- Rate limiting.
 - Email verification and password reset.
-- Cleanup of expired refresh tokens.
-- Server-side search, filtering, sorting and paging.
 - Deadlines and reminders.
 - Export of application records.
 - Resume version management.
 - Interview tracking.
 - Job platform integrations.
-- Activity history.
 - Automated tests.
 
 ---
