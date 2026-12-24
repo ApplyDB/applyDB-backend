@@ -477,6 +477,7 @@ V1__init_schema.sql
 V2__oauth_accounts.sql
 V3__application_columns.sql
 V4__stored_files.sql
+V5__refresh_tokens_expires_index.sql
 ```
 
 Never edit a shared migration. Add a new one.

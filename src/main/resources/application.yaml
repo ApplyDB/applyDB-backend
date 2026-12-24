@@ -32,6 +32,7 @@ spring:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
             scope: openid,profile,email
+
 app:
   security:
     frontendUrl: ${FRONTEND_URL:http://localhost:5173}
@@ -67,3 +68,9 @@ app:
       picture-upload: { capacity: 10, period: 1h }
       login-failure: { capacity: 5, period: 15m }
       password-check: { capacity: 5, period: 15m }
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
