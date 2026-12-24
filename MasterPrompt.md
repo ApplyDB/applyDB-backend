@@ -155,6 +155,7 @@ Built:
 - File management: private uploads to Cloudinary (`POST /api/v1/files`), attaching files to applications, signed 30-minute links, and a cleanup job. See `file.md`.
 - Dashboard statistics: `GET /api/v1/dashboard/stats`. See `dashboard.md`.
 - Rate limiting on auth and upload endpoints. See `SECURITY.md`.
+- Scheduled cleanup of expired refresh tokens
 
 Not built yet:
 - A way to refresh file links without refetching

@@ -491,6 +491,7 @@ Never edit a shared migration. Add a new one.
 - [x] Global error handling
 - [x] Registration, login and JWT authentication
 - [x] Refresh token rotation and families
+- [x] Cleanup of expired refresh tokens.
 - [x] Google sign-in
 - [x] User profile management
 - [x] Profile picture upload
@@ -526,7 +527,6 @@ Never edit a shared migration. Add a new one.
 ## Future Improvements
 
 - Email verification and password reset.
-- Cleanup of expired refresh tokens.
 - Deadlines and reminders.
 - Export of application records.
 - Resume version management.

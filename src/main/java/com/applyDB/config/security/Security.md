@@ -57,6 +57,7 @@ Add it to `authorizeHttpRequests` in the API chain of `SecurityConfig`, above `a
 - **Reuse detection:** using an already-rotated token revokes the whole family.
 - **Logout:** revokes the family. Repeating it is safe.
 - A disabled user keeps access until the access token expires, but cannot refresh.
+- **Expired** refresh token are deleted automatically(per hour check)
 - **Password change:** revokes all the user's refresh tokens and issues a new one for the current browser.
 
 ## Login flows
@@ -142,7 +143,6 @@ Token buckets (Bucket4j) held in memory (Caffeine), in `infrastructure.ratelimit
 ## Known gaps
 
 - No email verification.
-- Expired refresh tokens are never deleted.
 - A password user cannot add Google later, and a Google user cannot set a password.
 - Before deploying behind Netlify and Render, check which headers carry the client IP, and set the Google redirect URI to the Netlify domain.
 - After a password change, other access tokens work for up to 15 minutes.

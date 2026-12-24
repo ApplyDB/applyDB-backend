@@ -1,6 +1,6 @@
 # Refresh token module
 
-Issues, rotates and revokes refresh tokens. No endpoints; `auth` calls it.
+Issues, rotates, revokes and cleans up refresh tokens. No endpoints; `auth` calls it.
 
 Package: `com.applyDB.module.refreshtoken`
 
@@ -9,7 +9,8 @@ Package: `com.applyDB.module.refreshtoken`
 | Class | Job |
 |---|---|
 | `service/RefreshTokenService` | Issue, rotate, revoke |
-| `repository/RefreshTokenRepository` | Locked lookup by hash, revoke a family or a user |
+| `service/RefreshTokenCleanupJob` | Deletes expired tokens on a schedule |
+| `repository/RefreshTokenRepository` | Locked lookup by hash, revoke a family or a user, batched delete of expired rows |
 | `entity/RefreshToken` | Maps `refresh_tokens` |
 | `dto/RotatedToken` | `userId` and the new raw token |
 | `exception/InvalidRefreshTokenException` | 401 |
@@ -30,7 +31,14 @@ Package: `com.applyDB.module.refreshtoken`
 - Using a revoked token revokes its family, committed even though the call throws.
 - `rotate` locks the row.
 
+## Cleanup
+
+- Runs every `app.refresh-tokens.cleanup-delay` (default `PT1H`).
+- Deletes tokens past `expires_at`, revoked or not, in batches of 1,000. Locked rows are skipped.
+- Unexpired revoked tokens are kept for reuse detection.
+- Replaying a deleted token returns 401 but does not revoke its family.
+- Uses the `expires_at` index from `V5__refresh_tokens_expires_index.sql`.
+
 ## Not built yet
 
-- Deleting expired tokens
 - Automated tests

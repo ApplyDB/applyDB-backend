@@ -55,6 +55,9 @@ app:
   profile-picture:
     max-size: 5MB
 
+  refresh-tokens:
+    cleanup-delay: PT1h   # temporary for testing, then PT1H
+
   rate-limit:
     rules:
       login: { capacity: 5, period: 1m }
