@@ -538,8 +538,9 @@ Never edit a shared migration. Add a new one.
 ---
 
 ## License
+Copyright 2026 Md Sakib Hosen (chatok-jnr)
 
-License information will be added later.
+Licensed under the [Apache License 2.0](LICENSE).
 
 ---
 
